@@ -52,7 +52,7 @@ def parse() -> argparse.Namespace:
     p.add_argument("--halting", default="none", choices=["none", "convergence", "kl", "act"])
     p.add_argument("--ponder-weight", type=float, default=0.0)
     p.add_argument("--train-core", action="store_true")
-    p.add_argument("--dataset", default="wikitext")
+    p.add_argument("--dataset", default="Salesforce/wikitext")
     p.add_argument("--dataset-config", default="wikitext-103-raw-v1")
     p.add_argument("--text-file", default=None, help="plain text file instead of a HF dataset")
     p.add_argument("--seq-len", type=int, default=1024)
@@ -66,6 +66,8 @@ def parse() -> argparse.Namespace:
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--bptt-k", type=int, default=None)
     p.add_argument("--bf16", action="store_true")
+    p.add_argument("--fp16", action="store_true",
+                   help="fp16 frozen weights + fp32 trainable params + loss scaling (GPUs without fast bf16, e.g. Turing)")
     p.add_argument("--grad-ckpt", action="store_true")
     p.add_argument("--output", default="runs/loop")
     p.add_argument("--log-every", type=int, default=10)
@@ -107,7 +109,7 @@ def batches(args, tokenizer):
 def build_models(args):
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-    dtype = torch.bfloat16 if args.bf16 else torch.float32
+    dtype = torch.bfloat16 if args.bf16 else torch.float16 if args.fp16 else torch.float32
     if args.smoke:
         cfg = AutoConfig.for_model("llama", vocab_size=256, hidden_size=64, intermediate_size=128,
                                    num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2)
@@ -132,6 +134,10 @@ def build_models(args):
     )
     student = loopify(student_base, lcfg)
     student.freeze_base(train_core=args.train_core)
+    if args.fp16:  # GradScaler cannot unscale fp16 gradients: keep trainable params in fp32
+        for p in student.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
     if args.grad_ckpt:
         student.base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         student.base_model.config.use_cache = False
@@ -149,7 +155,7 @@ def main() -> None:
     torch.manual_seed(args.seed)
     from accelerate import Accelerator
 
-    acc = Accelerator(mixed_precision="bf16" if args.bf16 else "no", gradient_accumulation_steps=args.grad_accum)
+    acc = Accelerator(mixed_precision="bf16" if args.bf16 else "fp16" if args.fp16 else "no", gradient_accumulation_steps=args.grad_accum)
     teacher, student, tokenizer = build_models(args)
     student.train()
     if acc.is_main_process:
@@ -181,6 +187,8 @@ def main() -> None:
                 opt.zero_grad(set_to_none=True)
         if acc.is_main_process and (step % args.log_every == 0 or step == args.steps - 1):
             logs.update(step=step, lr=sched.get_last_lr()[0], elapsed=round(time.time() - t0, 1))
+            if torch.cuda.is_available():
+                logs["max_mem_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
             print(json.dumps(logs), flush=True)
             log_f.write(json.dumps(logs) + "\n")
             log_f.flush()

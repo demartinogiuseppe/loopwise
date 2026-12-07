@@ -70,7 +70,7 @@ def wikitext_ids(args, tokenizer) -> torch.Tensor:
         return torch.randint(0, 256, (1, 4 * args.seq_len), generator=g)
     from datasets import load_dataset
 
-    ds = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")
+    ds = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     ids = tokenizer("\n\n".join(ds["text"]), return_tensors="pt").input_ids
     return ids[:, : args.max_eval_tokens]
 
