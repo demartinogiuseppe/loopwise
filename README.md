@@ -81,6 +81,14 @@ Nessuna reimplementazione del forward di nessuna famiglia e nessun monkey-patch 
 - bf16;
 - ponder cost per ACT.
 
+Opzioni per allenare meglio con poca GPU:
+- `--hidden-kd final|trajectory`: distillazione anche degli stati interni. Con `final` l'output del core deve
+  imitare lo stato del teacher all'ingresso della coda. Con `trajectory` lo stato dopo l'iterazione t su n deve
+  imitare quello del teacher alla profondità proporzionale `P + round((t+1)·M/n)` dello span sostituito. È un
+  segnale denso per ogni iterazione, ed è zero esatto quando l'init SVD ricostruisce l'originale (testato).
+- `scripts/sweep_init.py`: confronta la perplexity di più configurazioni di partenza (core 4×4 o 8×2, average,
+  stepwise o subset, con o senza LoRA SVD) prima di spendere ore di training.
+
 Di default si allenano solo i parametri del loop (injection, LoRA, halting). Con `--train-core` si allena anche il core.
 
 ```bash
