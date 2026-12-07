@@ -158,6 +158,7 @@ class LoopController(nn.Module):
         object.__setattr__(self, "core_layers", list(core_layers))
         object.__setattr__(self, "state", state)
         self.override_iters: int | None = None
+        self.record_states = False  # keep every iteration's state (hidden-state distillation)
         self.last_stats: dict[str, Any] = {}
         self._rt: _Runtime | None = None
 
@@ -319,6 +320,7 @@ class LoopController(nn.Module):
         T = rt.num_iters
         assert rt.h_init is not None and rt.e is not None
         h = self._end_iteration(rt, 0, rt.h_init, h)
+        states = [h] if self.record_states else None
         executed = 1
         q_len = h.shape[-2]
         for t in range(1, T):
@@ -335,6 +337,8 @@ class LoopController(nn.Module):
                         _restore(rt.cache.layers[self.slot(0, j)], rt.snapshots[j])
                     x = _out_hidden(self._call_layer(t, j, args, kwargs, positional))
                 h = self._end_iteration(rt, t, h, x)
+            if states is not None:
+                states.append(h)
             executed += 1
         # keep every per-iteration cache slot the same length (early exit / fewer iters)
         if rt.cache is not None and self.cfg.cache_strategy == "per_iteration":
@@ -347,6 +351,9 @@ class LoopController(nn.Module):
         stats: dict[str, Any] = {"num_iters": T, "executed_iters": executed, "iterations": rt.iters_used}
         if self.halting is not None:
             stats.update(self.halting.stats())
+        if states is not None:
+            stats["iteration_states"] = states
+            stats["core_output"] = out
         self.last_stats = stats
         return out
 

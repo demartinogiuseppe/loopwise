@@ -65,6 +65,9 @@ def parse() -> argparse.Namespace:
     p.add_argument("--lm-weight", type=float, default=0.1)
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--bptt-k", type=int, default=None)
+    p.add_argument("--hidden-kd", default="none", choices=["none", "final", "trajectory"],
+                   help="also distil the teacher's internal states (final core output or per-iteration trajectory)")
+    p.add_argument("--hidden-weight", type=float, default=1.0)
     p.add_argument("--bf16", action="store_true")
     p.add_argument("--grad-ckpt", action="store_true")
     p.add_argument("--output", default="runs/loop")
@@ -162,7 +165,8 @@ def main() -> None:
     teacher.to(acc.device)
     ucfg = UptrainConfig(min_iters=args.min_iters, max_iters=args.max_iters, iters_distribution=args.iters_dist,
                          kd_weight=args.kd_weight, lm_weight=args.lm_weight, temperature=args.temperature,
-                         ponder_weight=args.ponder_weight)
+                         ponder_weight=args.ponder_weight, hidden_kd=args.hidden_kd,
+                         hidden_weight=args.hidden_weight)
     raw = acc.unwrap_model(student)
     data = batches(args, tokenizer)
     os.makedirs(args.output, exist_ok=True)
