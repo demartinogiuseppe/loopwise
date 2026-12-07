@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "loopify"
+version = "0.1.0"
+description = "Turn any Hugging Face decoder-only LLM into a looped (recurrent-depth) transformer"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.2", "transformers>=5.0", "safetensors"]
+
+[project.optional-dependencies]
+train = ["accelerate", "datasets"]
+eval = ["datasets", "lm-eval"]
+dev = ["pytest", "peft"]
+
+[tool.setuptools.packages.find]
+include = ["loopify*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
