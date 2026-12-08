@@ -180,3 +180,12 @@ loopify/  config.py  registry.py  core.py  model.py  modules.py  halting.py  tra
 scripts/  uptrain.py  evaluate.py
 tests/    test_equivalence.py  test_cache.py  test_lora.py  test_halting.py  test_save_train.py  test_review_fixes.py
 ```
+
+## Google Colab
+
+`notebooks/loopify_colab.ipynb` lancia `sweep_init.py`, `uptrain.py` ed `evaluate.py` su una GPU Colab (T4 16 GB),
+con checkpoint, log e risultati su Google Drive (`MyDrive/loopify/<RUN_NAME>/`). Se la sessione si chiude basta
+riaprire il notebook ed eseguire tutto: il training riprende dall'ultimo checkpoint (`--save-every`/`--resume`) e i
+passi già conclusi vengono saltati. Finché il repository è privato serve il segreto Colab `GITHUB_TOKEN`
+(token fine-grained, sola lettura dei contenuti di questo repository); `HF_TOKEN` solo per modelli gated.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/combined/notebooks/loopify_colab.ipynb)
