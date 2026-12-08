@@ -75,6 +75,12 @@ def parse() -> argparse.Namespace:
     p.add_argument("--output", default="runs/loop")
     p.add_argument("--log-every", type=int, default=10)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--init-from", default=None,
+                   help="warm start: load loop parameters from a directory saved by this script (fresh optimizer/LR)")
+    p.add_argument("--skip-batches", type=int, default=0,
+                   help="skip this many micro-batches of the data stream first (e.g. data already seen)")
+    p.add_argument("--save-every", type=int, default=0, help="write a resumable checkpoint every N steps (0: never)")
+    p.add_argument("--resume", action="store_true", help="resume from <output>/ckpt.pt if it exists")
     p.add_argument("--smoke", action="store_true")
     return p.parse_args()
 
@@ -82,8 +88,9 @@ def parse() -> argparse.Namespace:
 def token_stream(args, tokenizer):
     """Yields fixed-length blocks of token ids, packing documents."""
     if args.smoke:
+        g = torch.Generator().manual_seed(args.seed)  # own generator: the stream is reproducible and skippable
         while True:
-            yield torch.randint(0, tokenizer, (args.seq_len,))
+            yield torch.randint(0, tokenizer, (args.seq_len,), generator=g)
     from datasets import load_dataset
 
     if args.text_file:
@@ -137,6 +144,15 @@ def build_models(args):
     )
     student = loopify(student_base, lcfg)
     student.freeze_base(train_core=args.train_core)
+    if args.init_from:
+        from safetensors.torch import load_file
+        from loopify.model import ADAPTER_NAME, WEIGHTS_NAME
+        path = os.path.join(args.init_from, ADAPTER_NAME)
+        sd = load_file(path if os.path.exists(path) else os.path.join(args.init_from, WEIGHTS_NAME))
+        _, unexpected = student.load_state_dict(sd, strict=False)
+        if unexpected:
+            raise RuntimeError(f"--init-from: unexpected keys {unexpected[:5]}")
+        print(f"warm start: loaded {len(sd)} tensors from {args.init_from}")
     if args.fp16:  # GradScaler cannot unscale fp16 gradients: keep trainable params in fp32
         for p in student.parameters():
             if p.requires_grad:
@@ -145,6 +161,36 @@ def build_models(args):
         student.base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         student.base_model.config.use_cache = False
     return teacher, student, tokenizer
+
+
+def save_checkpoint(path, raw, opt, sched, acc, step) -> None:
+    """Resumable state: trainable params, optimizer, LR schedule, loss scaler, RNG, next step."""
+    state = {
+        "params": {n: p.detach().cpu() for n, p in raw.named_parameters() if p.requires_grad},
+        "opt": opt.state_dict(), "sched": sched.state_dict(),
+        "scaler": acc.scaler.state_dict() if acc.scaler is not None else None,
+        "step": step,
+        "rng": {"torch": torch.get_rng_state(), "py": random.getstate(),
+                "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
+    }
+    torch.save(state, path + ".tmp")
+    os.replace(path + ".tmp", path)  # atomic: a crash mid-write keeps the previous checkpoint
+
+
+def load_checkpoint(path, raw, opt, sched, acc) -> int:
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    _, unexpected = raw.load_state_dict(state["params"], strict=False)
+    if unexpected:
+        raise RuntimeError(f"checkpoint: unexpected keys {unexpected[:5]}")
+    opt.load_state_dict(state["opt"])
+    sched.load_state_dict(state["sched"])
+    if state["scaler"] is not None and acc.scaler is not None:
+        acc.scaler.load_state_dict(state["scaler"])
+    torch.set_rng_state(state["rng"]["torch"])
+    random.setstate(state["rng"]["py"])
+    if state["rng"]["cuda"] is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["rng"]["cuda"])
+    return state["step"]
 
 
 def main() -> None:
@@ -174,11 +220,18 @@ def main() -> None:
                          ponder_weight=args.ponder_weight, hidden_kd=args.hidden_kd,
                          hidden_weight=args.hidden_weight)
     raw = acc.unwrap_model(student)
-    data = batches(args, tokenizer)
     os.makedirs(args.output, exist_ok=True)
+    ckpt = os.path.join(args.output, "ckpt.pt")
+    start = 0
+    if args.resume and os.path.exists(ckpt):
+        start = load_checkpoint(ckpt, raw, opt, sched, acc)
+        print(f"resumed from {ckpt} at step {start}", flush=True)
+    data = batches(args, tokenizer)
+    for _ in range(args.skip_batches + start * args.grad_accum):  # continue the stream where it stopped
+        next(data)
     log_f = open(os.path.join(args.output, "train_log.jsonl"), "a")
     t0 = time.time()
-    for step in range(args.steps):
+    for step in range(start, args.steps):
         for _ in range(args.grad_accum):
             batch = {k: v.to(acc.device) for k, v in next(data).items()}
             with acc.accumulate(student):
@@ -196,6 +249,8 @@ def main() -> None:
             print(json.dumps(logs), flush=True)
             log_f.write(json.dumps(logs) + "\n")
             log_f.flush()
+        if args.save_every and acc.is_main_process and (step + 1) % args.save_every == 0 and step + 1 < args.steps:
+            save_checkpoint(ckpt, raw, opt, sched, acc, step + 1)
     if acc.is_main_process:
         raw.save_pretrained(args.output, adapter_only=not args.train_core and not args.smoke)
         print(f"saved to {args.output}")
