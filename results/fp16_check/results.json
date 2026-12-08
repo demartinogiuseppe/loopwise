@@ -1,0 +1,49 @@
+{
+  "args": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "checkpoint": null,
+    "variants": "original,looped",
+    "prelude": 4,
+    "coda": 4,
+    "core_layers": 4,
+    "core_init": "average",
+    "iters": "4",
+    "halting": null,
+    "halting_threshold": 0.01,
+    "seq_len": 512,
+    "max_eval_tokens": 100000,
+    "gen_tokens": 64,
+    "lm_eval": "",
+    "lm_eval_limit": null,
+    "dtype": "float16",
+    "out": "results/fp16_check",
+    "smoke": false
+  },
+  "device": "cuda",
+  "variants": {
+    "original": {
+      "params": 494032768,
+      "by_iters": {
+        "-": {
+          "ppl": 16.93245321932201,
+          "ms_per_token": 34.633899998880224,
+          "peak_mem_gb": 0.9426674842834473
+        }
+      }
+    },
+    "looped": {
+      "params": 316690688,
+      "by_iters": {
+        "4": {
+          "ppl": 2438.4178363260826,
+          "ms_per_token": 37.16121875186218,
+          "peak_mem_gb": 0.6091547012329102,
+          "iters_hist": {
+            "4": 1.0
+          },
+          "mean_iters": 4.0
+        }
+      }
+    }
+  }
+}
