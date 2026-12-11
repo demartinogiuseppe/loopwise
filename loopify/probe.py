@@ -270,16 +270,22 @@ def fit_calibration(points: list[dict[str, Any]]) -> tuple[float, float] | None:
     return my - b * mx, b
 
 
-def verdict(best: dict[str, Any], fit: tuple[float, float] | None, cfg: ProbeConfig) -> dict[str, Any]:
+EXTRAPOLATION_MARGIN = 0.5  # in untrained dlogppl units
+
+
+def verdict(best: dict[str, Any], fit: tuple[float, float] | None, cfg: ProbeConfig,
+            x_range: tuple[float, float] | None = None) -> dict[str, Any]:
+    """``x_range``: span of the calibration points. Far outside it the fit is an extrapolation:
+    below it the candidate is *promising* but no number is promised, above it it is still a bad sign."""
     x = best["untrained_dlogppl"]
     if fit is None:
-        pred = None
-        label = "indeterminato (nessuna calibrazione)"
-    else:
-        a, b = fit
-        pred = math.exp(max(a + b * x, 0.0))
-        label = ("conviene" if pred <= cfg.good_ratio else
-                 "da provare" if pred <= cfg.maybe_ratio else "non conviene")
+        return {"label": "indeterminato (nessuna calibrazione)", "predicted_trained_ppl_ratio": None, "fit": None}
+    a, b = fit
+    if x_range is not None and x < x_range[0] - EXTRAPOLATION_MARGIN:
+        return {"label": "promettente (sotto la calibrazione)", "predicted_trained_ppl_ratio": None, "fit": fit}
+    pred = math.exp(max(a + b * x, 0.0))
+    label = ("conviene" if pred <= cfg.good_ratio else
+             "da provare" if pred <= cfg.maybe_ratio else "non conviene")
     return {"label": label, "predicted_trained_ppl_ratio": pred, "fit": fit}
 
 
@@ -345,13 +351,17 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
         log(f"[probe]   P{c['prelude']} C{c['coda']} K{c['core_layers']}x{c['iters']}: "
             f"ppl {c['untrained_ppl']:.1f}, saving {100 * c['param_saving']:.0f}%")
 
-    fit = fit_calibration(load_calibration(cfg.calibration))
+    points = load_calibration(cfg.calibration)
+    fit = fit_calibration(points)
+    xs = [pt["untrained_dlogppl"] for pt in points]
+    x_range = (min(xs), max(xs)) if xs else None
     for c in chosen:
-        v = verdict(c, fit, cfg)
+        v = verdict(c, fit, cfg, x_range)
         c["predicted_trained_ppl_ratio"] = v["predicted_trained_ppl_ratio"]
         c["verdict"] = v["label"]
     # best = most parameters saved among the best verdict class, ties broken by untrained gap
-    order = {"conviene": 0, "da provare": 1, "indeterminato (nessuna calibrazione)": 2, "non conviene": 3}
+    order = {"conviene": 0, "promettente (sotto la calibrazione)": 1, "da provare": 2,
+             "indeterminato (nessuna calibrazione)": 3, "non conviene": 4}
     chosen.sort(key=lambda c: (order[c["verdict"]], -c["param_saving"] if c["verdict"] != "non conviene" else 0,
                                c["untrained_dlogppl"]))
     best = chosen[0] if chosen else None
@@ -367,7 +377,7 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
     return {
         "num_layers": N, "params": n_params, "base_ppl": math.exp(base_nll),
         "eval_tokens": sum(x.shape[1] for x in batches), "seconds": time.perf_counter() - t0,
-        "probe_config": asdict(cfg), "calibration_fit": fit,
+        "probe_config": asdict(cfg), "calibration_fit": fit, "calibration_range": x_range,
         "layers": {**{k: v for k, v in stats.items() if k != "update_cosine"}, **abl,
                    "adjacent_update_cosine": [stats["update_cosine"][i][i + 1] for i in range(N - 1)]},
         "update_cosine": stats["update_cosine"],
@@ -388,6 +398,12 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
                 f" in loop), {100 * b['param_saving']:.0f}% di parametri in meno.",
                 f"Perplexity originale {res['base_ppl']:.2f}, loop senza training {b['untrained_ppl']:.1f}"
                 + (f", dopo il training stimata ≈ {res['base_ppl'] * pr:.1f} (×{pr:.2f})." if pr else "."), ""]
+        if b["verdict"].startswith("promettente"):
+            lo = res["calibration_range"][0]
+            out += [f"Il gap senza training (Δln ppl {b['untrained_dlogppl']:.2f}) è molto sotto i punti di calibrazione "
+                    f"(da {lo:.2f} in su): ottimo segnale, ma nessuna stima numerica dopo il training. Allenare questa "
+                    "configurazione e aggiungere il risultato a `loopify/probe_calibration.json` rende il verdetto "
+                    "affidabile in questa zona.", ""]
     out += ["Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.", "",
             "## Candidati valutati (loopify senza training)", "",
             "| P | C | K×T | risparmio param | ppl senza training | proxy ΔNLL | dispersione pesi | sim. funzionale "
