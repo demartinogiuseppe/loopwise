@@ -17,6 +17,9 @@ dev = ["pytest", "peft"]
 [tool.setuptools.packages.find]
 include = ["loopify*"]
 
+[tool.setuptools.package-data]
+loopify = ["*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]

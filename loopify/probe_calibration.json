@@ -1,0 +1,13 @@
+{
+  "note": "Points mapping the untrained loop gap (ln ppl_loop - ln ppl_orig, no training, no LoRA, WikiText-2 test) to the gap after uptraining. Add a point after every real training run. Provisional: 2 points, one model, two different recipes.",
+  "points": [
+    {"model": "Qwen/Qwen2.5-0.5B", "config": "P4 C4 average K4x4", "recipe": "KD 1000 steps, LoRA r64 svd",
+     "untrained_ppl": 2427.99, "trained_ppl": 34.80, "orig_ppl": 16.94,
+     "untrained_dlogppl": 4.965, "trained_dlogppl": 0.720,
+     "source": "results/qwen_untrained, results/qwen_trained"},
+    {"model": "Qwen/Qwen2.5-0.5B", "config": "P4 C4 average K8x2", "recipe": "KD + hidden-kd trajectory 1000 steps, LoRA r64 svd",
+     "untrained_ppl": 1243.5, "trained_ppl": 25.32, "orig_ppl": 16.94,
+     "untrained_dlogppl": 4.296, "trained_dlogppl": 0.402,
+     "source": "results/sweep_init.json (avg8x2_nolora, 50k tokens), results/qwen_v2"}
+  ]
+}
