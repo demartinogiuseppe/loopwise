@@ -47,6 +47,8 @@ def main() -> None:
     p.add_argument("--out", default="results/probe")
     p.add_argument("--smoke", action="store_true")
     a = p.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):  # Windows consoles/redirects default to cp1252 (no "Δ", "×")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
