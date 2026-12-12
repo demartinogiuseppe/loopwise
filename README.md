@@ -98,6 +98,32 @@ accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 4 --cod
   --kd-weight 1 --lm-weight 0.1 --bptt-k 2 --bf16 --grad-ckpt --output runs/qwen-loop
 ```
 
+## Conviene fare il loop? (probe prima del training)
+
+`scripts/probe.py` stima in pochi minuti, **senza training e a pesi congelati**, se mettere in loop un modello vale la
+pena e quali layer conviene usare:
+
+- **ridondanza**: distanza angolare tra ingresso e uscita di ogni layer, norma relativa dell'update, coseno tra gli
+  update di layer diversi (layer che spingono il residual stream nella stessa direzione si prestano a condividere i
+  pesi), dispersione dei pesi rispetto alla media dei layer che `average` legherebbe insieme;
+- **tolleranza**: aumento di NLL saltando ogni layer (importanza) o ripetendolo due volte con gli stessi pesi
+  (l'operazione base di un loop);
+- **candidati**: tutte le partizioni prelude P / coda C / core K × T (a profondità costante, K·T = M) ordinate con un
+  proxy economico (Σ ΔNLL_skip × dispersione); le migliori per ogni T vengono davvero loopificate (senza training) e
+  ne misura perplexity, parametri risparmiati, tempo e costo KV cache;
+- **verdetto** `conviene / da provare / non conviene`: il gap di perplexity senza training viene trasformato in un gap
+  previsto dopo il training con un fit log-lineare sui punti di `loopify/probe_calibration.json` (training reali).
+  Aggiungi un punto dopo ogni run per renderlo più affidabile. È una stima: scarta bene i cattivi candidati, non
+  garantisce i buoni.
+
+```bash
+python scripts/probe.py --model Qwen/Qwen2.5-0.5B --fp16 --extra 4:4:4:4,4:4:8:2 --out results/probe_qwen05
+python scripts/probe.py --smoke   # modello random minuscolo, CPU, nessun download
+```
+
+Output: `probe.md` (verdetto, tabella candidati, tabella per layer) e `probe.json`. Da Python:
+`from loopify import probe, ProbeConfig; probe(model, ids, ProbeConfig(iters=(2, 4)))`.
+
 ## Valutazione
 
 `scripts/evaluate.py` confronta tre varianti:

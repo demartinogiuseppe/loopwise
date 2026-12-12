@@ -1,0 +1,425 @@
+"""Loop-worthiness probe: estimate *before training* whether looping a model is worthwhile.
+
+Everything here runs with frozen weights and no training, in minutes on a small GPU:
+
+1. **Layer statistics** (one forward pass per batch, hooks on every decoder layer):
+   angular distance between the input and output of each layer, relative update norm,
+   and the cosine similarity between the *updates* of different layers (functional
+   similarity: layers that push the residual stream in the same direction are good
+   candidates for weight sharing).
+2. **Ablations**: increase of NLL when each layer is *skipped* (importance) or *repeated*
+   twice with the same weights (tolerance to repetition, the basic operation of a loop).
+3. **Weight dispersion**: how far each layer is from the average of the layers that the
+   ``average`` init would tie together (data-free, exact for the pairs that matter).
+4. **Candidates**: every partition (prelude P, coda C, core K × T iterations, iso-depth
+   ``K*T == M``) is ranked by a cheap proxy (sum over the span of
+   ``skip_dnll * dispersion``), then the best ones are really loopified (no training) and
+   their perplexity, parameter count and speed are measured.
+5. **Verdict**: the untrained perplexity gap of the best candidate is mapped to a predicted
+   post-training gap with a log-linear fit on calibration points (real training runs).
+   It is an estimate: it is reliable to rule out bad candidates, not to guarantee good ones.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import math
+import os
+import time
+from dataclasses import asdict, dataclass, field
+from typing import Any, Iterable
+
+import torch
+from torch import nn
+
+from .config import LoopConfig, LoopLoraConfig
+from .core import _get_hidden, _out_hidden, _replace_out, _with_hidden
+from .model import loopify
+from .registry import get_by_path, resolve_architecture
+
+DEFAULT_CALIBRATION = os.path.join(os.path.dirname(__file__), "probe_calibration.json")
+
+
+@dataclass
+class ProbeConfig:
+    iters: tuple[int, ...] = (2, 3, 4)
+    min_prelude: int = 1
+    min_coda: int = 1
+    min_saving: float = 0.10   # minimum fraction of decoder-layer params removed
+    top_k_per_iter: int = 2    # candidates really loopified for each T
+    core_init: str = "average"
+    lora_r: int = 0            # >0: SVD-initialised per-iteration LoRA (needs fp32 copy)
+    extra_configs: list[tuple[int, int, int, int]] = field(default_factory=list)  # (P, C, K, T)
+    # verdict thresholds on the *predicted trained* ppl ratio
+    good_ratio: float = 1.3
+    maybe_ratio: float = 2.0
+    calibration: str | None = DEFAULT_CALIBRATION
+
+
+# ---------------------------------------------------------------------------- helpers
+def _layers(model: nn.Module) -> nn.ModuleList:
+    return get_by_path(model, resolve_architecture(model).layers_path)
+
+
+@torch.no_grad()
+def mean_nll(model: nn.Module, batches: list[torch.Tensor], **kw: Any) -> float:
+    tot, n = 0.0, 0
+    for x in batches:
+        logits = model(x, use_cache=False, **kw).logits.float()
+        tot += float(nn.functional.cross_entropy(logits[0, :-1], x[0, 1:], reduction="sum"))
+        n += x.shape[1] - 1
+    return tot / max(n, 1)
+
+
+def _sync(dev: torch.device) -> None:
+    if dev.type == "cuda":
+        torch.cuda.synchronize(dev)
+
+
+def make_batches(ids: torch.Tensor, seq_len: int, device: torch.device) -> list[torch.Tensor]:
+    ids = ids.reshape(1, -1)
+    out = [ids[:, s:s + seq_len] for s in range(0, ids.shape[1], seq_len)]
+    return [x.to(device) for x in out if x.shape[1] >= 2]
+
+
+# ---------------------------------------------------------------------------- 1. layer stats
+@torch.no_grad()
+def layer_statistics(model: nn.Module, batches: list[torch.Tensor]) -> dict[str, Any]:
+    layers = _layers(model)
+    N = len(layers)
+    store: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
+
+    def hook(i: int):
+        def fn(mod, args, kwargs, out):
+            h_in, _ = _get_hidden(args, kwargs)
+            store[i] = (h_in[0, 1:].float(), _out_hidden(out)[0, 1:].float())  # drop BOS / sink token
+        return fn
+
+    handles = [l.register_forward_hook(hook(i), with_kwargs=True) for i, l in enumerate(layers)]
+    ang = torch.zeros(N)
+    rel = torch.zeros(N)
+    upd_cos = torch.zeros(N, N)
+    ntok = 0
+    try:
+        for x in batches:
+            store.clear()
+            model(x, use_cache=False)
+            deltas = []
+            for i in range(N):
+                h_in, h_out = store[i]
+                c = nn.functional.cosine_similarity(h_in, h_out, dim=-1).clamp(-1, 1)
+                ang[i] += float((torch.arccos(c) / math.pi).sum())
+                rel[i] += float(((h_out - h_in).norm(dim=-1) / h_in.norm(dim=-1).clamp_min(1e-6)).sum())
+                deltas.append(nn.functional.normalize(h_out - h_in, dim=-1))
+            D = torch.stack(deltas, 0)                       # N x L x d
+            upd_cos += torch.einsum("ild,jld->ij", D, D).cpu()
+            ntok += D.shape[1]
+    finally:
+        for h in handles:
+            h.remove()
+    return {"angular_distance": (ang / ntok).tolist(), "relative_update": (rel / ntok).tolist(),
+            "update_cosine": (upd_cos / ntok).tolist()}
+
+
+# ---------------------------------------------------------------------------- 2. ablations
+@torch.no_grad()
+def layer_ablations(model: nn.Module, batches: list[torch.Tensor], base_nll: float) -> dict[str, list[float]]:
+    layers = _layers(model)
+
+    def run(i: int, mode: str) -> float:
+        busy = [False]
+
+        def fn(mod, args, kwargs, out):
+            if busy[0]:
+                return None
+            h_in, pos = _get_hidden(args, kwargs)
+            if mode == "skip":
+                return _replace_out(out, h_in)
+            busy[0] = True
+            try:
+                a, kw = _with_hidden(args, kwargs, pos, _out_hidden(out))
+                return mod(*a, **kw)
+            finally:
+                busy[0] = False
+
+        h = layers[i].register_forward_hook(fn, with_kwargs=True)
+        try:
+            return mean_nll(model, batches) - base_nll
+        finally:
+            h.remove()
+
+    return {"skip_dnll": [run(i, "skip") for i in range(len(layers))],
+            "repeat_dnll": [run(i, "repeat") for i in range(len(layers))]}
+
+
+# ---------------------------------------------------------------------------- 3. weights
+@torch.no_grad()
+def weight_distances(model: nn.Module) -> tuple[torch.Tensor, torch.Tensor]:
+    """Pairwise squared distance ||W_i - W_j||^2 and squared norms ||W_i||^2 (2-D weights only)."""
+    layers = _layers(model)
+    N = len(layers)
+    D = torch.zeros(N, N, dtype=torch.float64)
+    sq = torch.zeros(N, dtype=torch.float64)
+    names = [n for n, p in layers[0].named_parameters() if p.dim() == 2]
+    params = [dict(l.named_parameters()) for l in layers]
+    for n in names:
+        W = torch.stack([params[i][n].detach().float().flatten() for i in range(N)])
+        g = (W @ W.T).double().cpu()
+        d = g.diagonal()
+        sq += d
+        D += d[:, None] + d[None, :] - 2 * g
+    return D.clamp_min(0), sq
+
+
+def group_dispersion(D: torch.Tensor, sq: torch.Tensor, group: list[int]) -> list[float]:
+    """Relative distance of each layer to its group mean: ||W_i - mean||^2 / ||W_i||^2."""
+    g = len(group)
+    if g == 1:
+        return [0.0]
+    out = []
+    sub = D[group][:, group]
+    for a, i in enumerate(group):
+        # ||W_i - mean||^2 = (1/g) sum_j D_ij - (1/(2 g^2)) sum_jk D_jk
+        v = float(sub[a].sum()) / g - float(sub.sum()) / (2 * g * g)
+        out.append(max(v, 0.0) / max(float(sq[i]), 1e-12))
+    return out
+
+
+# ---------------------------------------------------------------------------- 4. candidates
+def enumerate_candidates(N: int, cfg: ProbeConfig) -> Iterable[tuple[int, int, int, int]]:
+    for T in cfg.iters:
+        for P in range(cfg.min_prelude, N):
+            for C in range(cfg.min_coda, N - P):
+                M = N - P - C
+                if M < 2 or M % T:
+                    continue
+                K = M // T
+                if K < 1 or (M - K) / N < cfg.min_saving:
+                    continue
+                yield P, C, K, T
+
+
+def candidate_proxy(P: int, K: int, T: int, D: torch.Tensor, sq: torch.Tensor,
+                    skip_dnll: list[float], upd_cos: torch.Tensor | None, core_init: str) -> dict[str, float]:
+    M = K * T
+    middle = list(range(P, P + M))
+    disp = [0.0] * M
+    fsim = []
+    for j in range(K):
+        group = [middle[i] for i in range(j, M, K)]       # same grouping as core_init="average"
+        if core_init == "average":
+            for li, v in zip(group, group_dispersion(D, sq, group)):
+                disp[li - P] = v
+        else:                                             # subset/stepwise: layer replaced by group[0]
+            for li in group:
+                disp[li - P] = float(D[li, group[0]]) / max(float(sq[li]), 1e-12)
+        if upd_cos is not None and len(group) > 1:
+            sims = [float(upd_cos[a, b]) for x, a in enumerate(group) for b in group[x + 1:]]
+            fsim.append(sum(sims) / len(sims))
+    proxy = sum(max(skip_dnll[P + i], 0.0) * min(disp[i], 1.0) for i in range(M))
+    return {"proxy_dnll": proxy, "mean_dispersion": sum(disp) / M,
+            "functional_similarity": sum(fsim) / len(fsim) if fsim else float("nan")}
+
+
+def _layer_params(model: nn.Module) -> int:
+    return sum(p.numel() for p in _layers(model)[0].parameters())
+
+
+@torch.no_grad()
+def evaluate_candidate(model: nn.Module, batches: list[torch.Tensor], P: int, C: int, K: int, T: int,
+                       cfg: ProbeConfig) -> dict[str, Any]:
+    dev = batches[0].device
+    dtype = next(model.parameters()).dtype
+    base = copy.deepcopy(model)
+    lora = None
+    if cfg.lora_r > 0:
+        base = base.float()                                # SVD init in fp32
+        lora = LoopLoraConfig(r=cfg.lora_r, alpha=2 * cfg.lora_r, init="svd")
+    lm = loopify(base, LoopConfig(prelude=P, coda=C, core_layers=K, core_init=cfg.core_init,
+                                  max_iters=T, lora=lora)).to(dev, dtype).eval()
+    _sync(dev)
+    t0 = time.perf_counter()
+    nll = mean_nll(lm, batches)
+    _sync(dev)
+    sec = time.perf_counter() - t0
+    params = sum(p.numel() for p in lm.parameters())
+    del lm, base
+    if dev.type == "cuda":
+        torch.cuda.empty_cache()
+    return {"nll": nll, "seconds": sec, "params": params}
+
+
+# ---------------------------------------------------------------------------- 5. verdict
+def load_calibration(path: str | None) -> list[dict[str, Any]]:
+    if not path or not os.path.exists(path):
+        return []
+    with open(path) as f:
+        return json.load(f).get("points", [])
+
+
+def fit_calibration(points: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """Least squares ``trained_dlogppl = a + b * untrained_dlogppl`` (b clamped to [0, 1])."""
+    xs = [p["untrained_dlogppl"] for p in points]
+    ys = [p["trained_dlogppl"] for p in points]
+    if len(xs) < 2 or max(xs) - min(xs) < 1e-6:
+        return None
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    b = min(max(b, 0.0), 1.0)
+    return my - b * mx, b
+
+
+EXTRAPOLATION_MARGIN = 0.5  # in untrained dlogppl units
+
+
+def verdict(best: dict[str, Any], fit: tuple[float, float] | None, cfg: ProbeConfig,
+            x_range: tuple[float, float] | None = None) -> dict[str, Any]:
+    """``x_range``: span of the calibration points. Far outside it the fit is an extrapolation:
+    below it the candidate is *promising* but no number is promised, above it it is still a bad sign."""
+    x = best["untrained_dlogppl"]
+    if fit is None:
+        return {"label": "indeterminato (nessuna calibrazione)", "predicted_trained_ppl_ratio": None, "fit": None}
+    a, b = fit
+    if x_range is not None and x < x_range[0] - EXTRAPOLATION_MARGIN:
+        return {"label": "promettente (sotto la calibrazione)", "predicted_trained_ppl_ratio": None, "fit": fit}
+    pred = math.exp(max(a + b * x, 0.0))
+    label = ("conviene" if pred <= cfg.good_ratio else
+             "da provare" if pred <= cfg.maybe_ratio else "non conviene")
+    return {"label": label, "predicted_trained_ppl_ratio": pred, "fit": fit}
+
+
+# ---------------------------------------------------------------------------- driver
+def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, seq_len: int = 512,
+          log=print) -> dict[str, Any]:
+    """Run the whole probe on ``model`` (an un-loopified HF causal LM) with calibration ``ids``."""
+    cfg = cfg or ProbeConfig()
+    model.eval()
+    dev = next(model.parameters()).device
+    batches = make_batches(ids, seq_len, dev)
+    N = len(_layers(model))
+    n_params = sum(p.numel() for p in model.parameters())
+    lp = _layer_params(model)
+
+    t0 = time.perf_counter()
+    mean_nll(model, batches[:1])                           # warm-up, so the timing below is fair
+    _sync(dev)
+    ts = time.perf_counter()
+    base_nll = mean_nll(model, batches)
+    _sync(dev)
+    base_sec = time.perf_counter() - ts
+    log(f"[probe] {N} layers, base ppl {math.exp(base_nll):.2f}")
+    stats = layer_statistics(model, batches)
+    log("[probe] layer statistics done")
+    abl = layer_ablations(model, batches, base_nll)
+    log("[probe] skip/repeat ablations done")
+    D, sq = weight_distances(model)
+    upd = torch.tensor(stats["update_cosine"])
+
+    def make(P: int, C: int, K: int, T: int) -> dict[str, Any]:
+        M = N - P - C
+        return {"prelude": P, "coda": C, "core_layers": K, "iters": T,
+                **candidate_proxy(P, K, M // K, D, sq, abl["skip_dnll"], upd, cfg.core_init),
+                "param_saving": (M - K) * lp / n_params,
+                # analytic cost vs the original model (layers executed, KV-cache size)
+                "compute_ratio": (N - M + K * T) / N,
+                "kv_ratio_per_iteration": (N - M + K * T) / N,
+                "kv_ratio_shared": (N - M + K) / N}
+
+    ranked: dict[int, list[dict[str, Any]]] = {}
+    for P, C, K, T in enumerate_candidates(N, cfg):
+        ranked.setdefault(T, []).append(make(P, C, K, T))
+    chosen = []
+    for T, cs in ranked.items():
+        cs.sort(key=lambda c: c["proxy_dnll"])
+        chosen += cs[: cfg.top_k_per_iter]
+    for P, C, K, T in cfg.extra_configs:
+        hit = [c for cs in ranked.values() for c in cs
+               if (c["prelude"], c["coda"], c["core_layers"], c["iters"]) == (P, C, K, T)]
+        if (N - P - C) != K * T:
+            raise ValueError(f"extra config P{P} C{C} K{K}x{T}: K*T must equal N-P-C={N - P - C}")
+        c = hit[0] if hit else make(P, C, K, T)
+        if c not in chosen:
+            chosen.append(c)
+    log(f"[probe] {sum(len(v) for v in ranked.values())} candidates, loopifying {len(chosen)}")
+    for c in chosen:
+        r = evaluate_candidate(model, batches, c["prelude"], c["coda"], c["core_layers"], c["iters"], cfg)
+        c["untrained_ppl"] = math.exp(r["nll"])
+        c["untrained_dlogppl"] = r["nll"] - base_nll
+        c["params"] = r["params"]
+        c["measured_time_ratio"] = r["seconds"] / max(base_sec, 1e-9)
+        log(f"[probe]   P{c['prelude']} C{c['coda']} K{c['core_layers']}x{c['iters']}: "
+            f"ppl {c['untrained_ppl']:.1f}, saving {100 * c['param_saving']:.0f}%")
+
+    points = load_calibration(cfg.calibration)
+    fit = fit_calibration(points)
+    xs = [pt["untrained_dlogppl"] for pt in points]
+    x_range = (min(xs), max(xs)) if xs else None
+    for c in chosen:
+        v = verdict(c, fit, cfg, x_range)
+        c["predicted_trained_ppl_ratio"] = v["predicted_trained_ppl_ratio"]
+        c["verdict"] = v["label"]
+    # best = most parameters saved among the best verdict class, ties broken by untrained gap
+    order = {"conviene": 0, "promettente (sotto la calibrazione)": 1, "da provare": 2,
+             "indeterminato (nessuna calibrazione)": 3, "non conviene": 4}
+    chosen.sort(key=lambda c: (order[c["verdict"]], -c["param_saving"] if c["verdict"] != "non conviene" else 0,
+                               c["untrained_dlogppl"]))
+    best = chosen[0] if chosen else None
+
+    span_redundancy = None
+    if best:
+        span = range(best["prelude"], best["prelude"] + best["core_layers"] * best["iters"])
+        span_redundancy = {
+            "mean_angular_distance": sum(stats["angular_distance"][i] for i in span) / len(span),
+            "mean_repeat_dnll": sum(abl["repeat_dnll"][i] for i in span) / len(span),
+            "mean_skip_dnll": sum(abl["skip_dnll"][i] for i in span) / len(span),
+        }
+    return {
+        "num_layers": N, "params": n_params, "base_ppl": math.exp(base_nll),
+        "eval_tokens": sum(x.shape[1] for x in batches), "seconds": time.perf_counter() - t0,
+        "probe_config": asdict(cfg), "calibration_fit": fit, "calibration_range": x_range,
+        "layers": {**{k: v for k, v in stats.items() if k != "update_cosine"}, **abl,
+                   "adjacent_update_cosine": [stats["update_cosine"][i][i + 1] for i in range(N - 1)]},
+        "update_cosine": stats["update_cosine"],
+        "candidates": chosen, "best": best, "best_span": span_redundancy,
+        "verdict": best["verdict"] if best else "nessun candidato",
+    }
+
+
+def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
+    L = res["layers"]
+    b = res["best"]
+    out = [f"# Loop probe{': ' + model_name if model_name else ''}", ""]
+    if b:
+        pr = b["predicted_trained_ppl_ratio"]
+        out += [f"**Verdetto: {res['verdict'].upper()}**", "",
+                f"Configurazione consigliata: prelude {b['prelude']}, coda {b['coda']}, core {b['core_layers']} "
+                f"layer × {b['iters']} iterazioni (layer {b['prelude']}–{b['prelude'] + b['core_layers'] * b['iters'] - 1}"
+                f" in loop), {100 * b['param_saving']:.0f}% di parametri in meno.",
+                f"Perplexity originale {res['base_ppl']:.2f}, loop senza training {b['untrained_ppl']:.1f}"
+                + (f", dopo il training stimata ≈ {res['base_ppl'] * pr:.1f} (×{pr:.2f})." if pr else "."), ""]
+        if b["verdict"].startswith("promettente"):
+            lo = res["calibration_range"][0]
+            out += [f"Il gap senza training (Δln ppl {b['untrained_dlogppl']:.2f}) è molto sotto i punti di calibrazione "
+                    f"(da {lo:.2f} in su): ottimo segnale, ma nessuna stima numerica dopo il training. Allenare questa "
+                    "configurazione e aggiungere il risultato a `loopify/probe_calibration.json` rende il verdetto "
+                    "affidabile in questa zona.", ""]
+    out += ["Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.", "",
+            "## Candidati valutati (loopify senza training)", "",
+            "| P | C | K×T | risparmio param | ppl senza training | proxy ΔNLL | dispersione pesi | sim. funzionale "
+            "| tempo vs orig. | ppl ratio stimato | verdetto |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for c in res["candidates"]:
+        pr = c["predicted_trained_ppl_ratio"]
+        out.append(f"| {c['prelude']} | {c['coda']} | {c['core_layers']}×{c['iters']} | {100 * c['param_saving']:.0f}% "
+                   f"| {c['untrained_ppl']:.1f} | {c['proxy_dnll']:.2f} | {c['mean_dispersion']:.2f} "
+                   f"| {c['functional_similarity']:.2f} | {c['measured_time_ratio']:.2f} "
+                   f"| {'%.2f' % pr if pr else '-'} | {c['verdict']} |")
+    out += ["", "## Layer", "", "| layer | dist. angolare in→out | update relativo | ΔNLL skip | ΔNLL ripetuto "
+            "| cos update con il successivo |", "|---|---|---|---|---|---|"]
+    for i in range(res["num_layers"]):
+        adj = L["adjacent_update_cosine"][i] if i < res["num_layers"] - 1 else float("nan")
+        out.append(f"| {i} | {L['angular_distance'][i]:.3f} | {L['relative_update'][i]:.3f} | {L['skip_dnll'][i]:.3f} "
+                   f"| {L['repeat_dnll'][i]:.3f} | {adj:.2f} |")
+    out += ["", f"{res['eval_tokens']} token di calibrazione, {res['seconds']:.0f} s."]
+    return "\n".join(out) + "\n"
