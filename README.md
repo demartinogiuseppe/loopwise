@@ -145,6 +145,27 @@ python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop
   --halting kl --halting-threshold 1e-3 --lm-eval arc_easy,hellaswag --lm-eval-limit 500 --out results/qwen
 ```
 
+## Esportazione srotolata (modello Hugging Face standard)
+
+`scripts/unroll.py` (API: `loopify.unroll`) trasforma un modello in loop addestrato in un modello Hugging Face
+normale: il core ripetuto `T` volte diventa `K*T` strati veri, uno per ogni iterazione, ciascuno con i LoRA della
+sua iterazione fusi nei pesi. Il risultato ha l'architettura del modello base con `P + K*T + C` strati, si carica
+con `AutoModelForCausalLM.from_pretrained` senza loopify ed è un checkpoint come gli altri della sua famiglia,
+quindi adatto alla conversione GGUF di llama.cpp (passo successivo, non incluso).
+
+- **Occupa più spazio del modello in loop**: il core è salvato una volta per iterazione. Per Qwen2.5-0.5B P8C10
+  K2x3 il modello srotolato ha 24 strati come l'originale, quindi circa la stessa dimensione dell'originale.
+- **Exact vs approssimato**: con `--injection none` in training (o gate ancora a zero) l'export è esatto.
+  L'iniezione `gated`/`linear`/`add` addestrata rimette l'uscita del prelude in ogni iterazione e gli strati
+  standard non possono farlo: serve `--injection drop`, che la toglie. Lo script confronta subito modello in loop
+  e srotolato (KL, accordo top-1, perplexity) e salva i numeri in `loopify_unroll.json`.
+- Numero di iterazioni fisso (default `max_iters` del run); l'halting adattivo non esiste nel modello srotolato.
+
+```bash
+python scripts/unroll.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p8c10-long \
+  --injection drop --dtype bfloat16 --eval-tokens 100000 --out exports/qwen-p8c10-unrolled
+```
+
 ## Risultati
 
 **Nessun risultato su modelli reali è stato ancora misurato.** L'ambiente di sviluppo non aveva GPU né accesso
@@ -202,7 +223,7 @@ Differenze di loopify:
 ## Struttura
 
 ```
-loopify/  config.py  registry.py  core.py  model.py  modules.py  halting.py  training.py
-scripts/  uptrain.py  evaluate.py
+loopify/  config.py  registry.py  core.py  model.py  modules.py  halting.py  training.py  probe.py  unroll.py
+scripts/  uptrain.py  evaluate.py  probe.py  unroll.py
 tests/    test_equivalence.py  test_cache.py  test_lora.py  test_halting.py  test_save_train.py  test_review_fixes.py
 ```
