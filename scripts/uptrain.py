@@ -72,6 +72,10 @@ def parse() -> argparse.Namespace:
     p.add_argument("--hidden-kd", default="none", choices=["none", "final", "trajectory"],
                    help="also distil the teacher's internal states (final core output or per-iteration trajectory)")
     p.add_argument("--hidden-weight", type=float, default=1.0)
+    p.add_argument("--loss-chunk", type=int, default=256,
+                   help="compute the LM head and KL/CE loss this many token positions at a time (recomputed in "
+                        "backward): same loss and gradients, without the full tokens x vocab fp32 logits in memory "
+                        "(GBs with 150k-token vocabularies). 0 = full logits (old behaviour)")
     p.add_argument("--bf16", action="store_true")
     p.add_argument("--fp16", action="store_true",
                    help="fp16 frozen weights + fp32 trainable params + loss scaling (GPUs without fast bf16, e.g. Turing)")
@@ -271,7 +275,7 @@ def main() -> None:
     ucfg = UptrainConfig(min_iters=args.min_iters, max_iters=args.max_iters, iters_distribution=args.iters_dist,
                          kd_weight=args.kd_weight, lm_weight=args.lm_weight, temperature=args.temperature,
                          ponder_weight=args.ponder_weight, hidden_kd=args.hidden_kd,
-                         hidden_weight=args.hidden_weight)
+                         hidden_weight=args.hidden_weight, loss_chunk=args.loss_chunk)
     raw = acc.unwrap_model(student)
     os.makedirs(args.output, exist_ok=True)
     ckpt = os.path.join(args.output, "ckpt.pt")
