@@ -1,0 +1,75 @@
+{
+  "args": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "checkpoint": "runs/qwen-loop-p8c10-long",
+    "variants": "looped",
+    "prelude": 8,
+    "coda": 10,
+    "core_layers": 2,
+    "core_init": "average",
+    "iters": "1,2,3,4,6",
+    "halting": null,
+    "halting_threshold": 0.01,
+    "seq_len": 512,
+    "max_eval_tokens": 100000,
+    "gen_tokens": 64,
+    "lm_eval": "",
+    "lm_eval_limit": null,
+    "dtype": "bfloat16",
+    "out": "results/qwen_p8c10_long",
+    "smoke": false
+  },
+  "device": "cuda",
+  "variants": {
+    "looped": {
+      "params": 444787968,
+      "by_iters": {
+        "1": {
+          "ppl": 18.48842371873435,
+          "ms_per_token": 31.471187499846565,
+          "peak_mem_gb": 0.8497781753540039,
+          "iters_hist": {
+            "1": 1.0
+          },
+          "mean_iters": 1.0
+        },
+        "2": {
+          "ppl": 17.93854438101239,
+          "ms_per_token": 35.790412501228275,
+          "peak_mem_gb": 0.8499002456665039,
+          "iters_hist": {
+            "2": 1.0
+          },
+          "mean_iters": 2.0
+        },
+        "3": {
+          "ppl": 17.612876426114017,
+          "ms_per_token": 41.090993749094196,
+          "peak_mem_gb": 0.8500223159790039,
+          "iters_hist": {
+            "3": 1.0
+          },
+          "mean_iters": 3.0
+        },
+        "4": {
+          "ppl": 17.76361662849842,
+          "ms_per_token": 47.13048124904162,
+          "peak_mem_gb": 0.8501443862915039,
+          "iters_hist": {
+            "4": 1.0
+          },
+          "mean_iters": 4.0
+        },
+        "6": {
+          "ppl": 19.155219428298143,
+          "ms_per_token": 56.72402812706423,
+          "peak_mem_gb": 0.8503885269165039,
+          "iters_hist": {
+            "6": 1.0
+          },
+          "mean_iters": 6.0
+        }
+      }
+    }
+  }
+}
