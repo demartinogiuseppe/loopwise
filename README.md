@@ -1,7 +1,16 @@
 # loopify
 
-Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 transformers in un
-**looped transformer** (profondità ricorrente con pesi condivisi): *prelude* → *core ricorrente* × T → *coda*.
+*[Versione italiana](README.it.md)*
+
+A generic, PEFT-style adapter that turns a 🤗 transformers decoder-only LLM into a **looped transformer**
+(recurrent depth with shared weights): *prelude* → *recurrent core* × T → *coda*.
+
+It also ships a **probe** that estimates in a few minutes, without training, whether looping a given model is worth
+it and which layers to loop, and an **unrolled export** that turns a trained looped model back into a plain
+Hugging Face checkpoint (usable with llama.cpp / GGUF).
+
+> **Status: alpha, research code.** Verified end to end on Qwen2.5-0.5B and Llama-3.2-1B only. See
+> [What has been verified](#what-has-been-verified) and [Limitations](#limitations) before relying on it.
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -9,183 +18,227 @@ from loopify import loopify, LoopConfig, LoopLoraConfig, HaltingConfig
 
 base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
 model = loopify(base, LoopConfig(
-    prelude=4, coda=4, core_layers=4, core_init="average", max_iters=4,
+    prelude=8, coda=10, core_layers=2, core_init="average", max_iters=3,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
-    halting=HaltingConfig("kl", threshold=1e-3),
+    halting=HaltingConfig("kl", threshold=5e-2),
 ))
 tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
 ids = tok("The capital of France is", return_tensors="pt")
-out = model.generate(**ids, max_new_tokens=20, num_iters=8)   # più iterazioni a test-time
-print(model.loop_stats["iterations"])                          # iterazioni usate per token
+out = model.generate(**ids, max_new_tokens=20, num_iters=3)   # iterations can change at test time
+print(model.loop_stats["iterations"])                          # iterations used per token
 model.save_pretrained("qwen-loop", adapter_only=True)
 ```
 
-Requisiti: Python ≥ 3.10, `torch`, `transformers >= 5` (sviluppato e testato con 5.27), `safetensors`.
-Extra: `accelerate`, `datasets` (training), `lm-eval` (benchmark), `peft` (opzionale).
+An untrained loop is much worse than the original model: it has to be **uptrained** (distilled from the original,
+see [Training](#training-uptraining)) or loaded from a trained adapter.
 
-## Come funziona
+## Install
 
-Nessuna reimplementazione del forward di nessuna famiglia e nessun monkey-patch globale.
+```bash
+pip install git+https://github.com/demartinogiuseppe/transformer-loopify
+# extras: [train] (accelerate, datasets), [eval] (datasets, lm-eval), [dev] (pytest, peft)
+```
 
-1. **Discovery dell'architettura** (`loopify/registry.py`). Un registro estendibile mappa `model_type` → percorso
-   dello stack decoder e della norm finale (Llama, Mistral, Qwen2/3, Gemma 1/2/3, Phi, Phi-3, GPT-2, GPT-NeoX, OLMo,
-   Granite, ...). Per i modelli non registrati un'euristica trova la `ModuleList` omogenea più grande di lunghezza
-   `num_hidden_layers` e la norm finale (`norm`, `ln_f`, `final_layernorm`, ...). Nuove famiglie:
-   `register_architecture(ArchitectureSpec(...), "my_type")`.
-2. **Partizione.** Gli N layer diventano `prelude` (primi P), uno span centrale di M = N−P−C layer sostituito da un
-   core di K layer, e `coda` (ultimi C). Inizializzazione del core (`core_init`):
-   `subset` (K layer contigui esistenti, `core_start`), `lower`, `stepwise` (un layer ogni M/K) e `average`
-   (media dei layer che verrebbero legati, come in Relaxed Recursive Transformers).
-3. **Proxy nel ModuleList.** I layer del core vengono sostituiti da `CoreProxy`. Il forward originale del modello
-   (embedding, RoPE, maschere per ogni tipo di attenzione, norm finale, LM head, `generate()`) resta intatto.
-   All'iterazione 0 ogni proxy esegue il suo layer e *registra* la chiamata. L'ultimo proxy poi riesegue il core per
-   le iterazioni successive cambiando solo l'hidden state. Quindi **posizioni/RoPE non avanzano** tra iterazioni e
-   ogni layer riceve sempre la maschera del proprio tipo (causale, sliding window, chunked).
-4. **Input injection** (`injection`): `none`, `add`, `linear` (`W[h;e]`, init `[I,0]`) e `gated`
-   (`h + tanh(g)·W[h;e]`, g=0). `e` è l'output del prelude. Lo stato iniziale (`state_init`) è `embed` (h₀=e),
-   `zeros` o `noise`. Tutte le varianti sono l'identità all'init: **con `max_iters=1` e il core uguale allo span
-   centrale, i logit coincidono con l'originale** (test su 11 famiglie, eager e sdpa, con left padding).
-5. **KV cache** (`cache_strategy`). I moduli di attenzione indirizzano la cache tramite `layer_idx`. Per l'iterazione
-   t il controller punta temporaneamente i layer del core a uno slot dedicato.
-   - `per_iteration`: uno slot per (iterazione, layer del core). Il decoding incrementale è **esattamente uguale** al
-     ricalcolo completo (testato, anche oltre la sliding window). Memoria del core × T.
-   - `shared` (stile Geiping): un solo slot per layer del core. Prima di ogni iterazione extra lo slot viene
-     riportato allo stato precedente, così in cache resta il K/V dell'ultima iterazione. Memoria come il modello
-     originale, risultato approssimato.
-   - Più iterazioni a test-time di quelle viste in cache: i nuovi slot partono da una copia dello slot più profondo
-     esistente.
-   - Compatibile con `generate()`, `DynamicCache` (anche lazy), beam search e left padding.
-6. **Halting adattivo per token** (`HaltingConfig`). Criteri pluggable (`register_halting`):
-   - `convergence`: ‖hₜ−hₜ₋₁‖/‖hₜ₋₁‖ < soglia.
-   - `kl`: KL tra le distribuzioni logit-lens di iterazioni successive.
-   - `act`: halting head appresa, ACT con ponder cost esposto in `loop_stats["ponder_cost"]`.
+Python ≥ 3.10, `torch`, `transformers >= 5` (developed and tested with 5.27), `safetensors`, `huggingface_hub`.
 
-   I token fermi congelano lo stato (update mascherato) e il batch resta denso. Quando tutti i token del batch si
-   sono fermati il loop si interrompe e il calcolo si risparmia davvero (in decoding significa per sequenza).
-   `min_iters` è rispettato da tutti i criteri.
-7. **LoRA sul core** (`LoopLoraConfig`): `per_iteration` (adapter indipendenti per iterazione), `shared` o `both`,
-   anche su `Conv1D` (GPT-2).
-   - `init="svd"` inizializza l'adapter dell'iterazione t con la SVD troncata della differenza tra il layer originale
-     che quell'iterazione sostituisce e il peso condiviso. A rango pieno il modello looped **ricostruisce l'originale**
-     (testato).
-   - La LoRA di `peft` si può applicare sopra (`peft.get_peft_model(model.base_model, ...)`, testato) come LoRA
-     condivisa. La LoRA per iterazione è implementata in loopify perché peft non ha routing degli adapter per chiamata.
+## Pretrained adapter
+
+A loop adapter trained for Qwen2.5-0.5B (P8 C10, core 2 layers × 3 iterations, 41 MB) loads on top of the
+original base model:
+
+```python
+from loopify import LoopedModel
+model = LoopedModel.from_pretrained("<adapter repo or local folder>")   # downloads Qwen/Qwen2.5-0.5B as base
+```
+
+`LoopedModel.from_pretrained` accepts a local folder or a Hugging Face Hub repo id (only the loop files are
+downloaded; the base model comes from `base_model_name_or_path` in `loop_config.json`).
+
+## Results
+
+All numbers: WikiText-2 test perplexity (100k tokens, seq 512), fp16 on one RTX 2070 SUPER (8 GB). Training:
+distillation from the original model (logit KD + hidden-state trajectory KD + 0.1 LM loss), LoRA r=64 per
+iteration, WikiText-103 train, batch 32 × 512 tokens. Only the loop parameters were trained (core frozen).
+
+| model | config (prelude / coda / core K×T) | steps | params | ppl | ms/token |
+|---|---|---|---|---|---|
+| Qwen2.5-0.5B original | 24 layers | – | 494.0M | 16.94 | 34 |
+| Qwen2.5-0.5B looped | P8 C10 K2×3 | 1000 + 4000 | 444.8M (−10%) | **17.61** (×1.04) | 41 |
+| Qwen2.5-0.5B looped | P7 C9 K2×4 | 2000 | 417.9M (−15%) | 19.58 (×1.16) | 45 |
+| Qwen2.5-0.5B looped | P5 C9 K2×5 | 1500 | 391.0M (−21%) | 22.05 (×1.30) | 47 |
+| Llama-3.2-1B original | 16 layers | – | 1235.8M | 13.23 | 24 |
+| Llama-3.2-1B looped | P6 C7 K1×3 | 1000 | 1131.0M (−8%) | 15.18 (×1.15) | 30 |
+
+What this means, honestly:
+
+- Looping **saves parameters (memory), not time**. Every iteration re-runs the core, so the looped model is
+  slower per token than the original. Fewer iterations at test time are faster but worse (Qwen P8C10: 18.49 ppl
+  at 1 iteration, 31.5 ms/token).
+- At these sizes the trade-off is modest: about −10% parameters for +4% perplexity is the best point measured.
+- Small models have few redundant layers. The probe finds Qwen2.5-3B much more redundant (e.g. P16 C12 K2×4,
+  −15% parameters, predicted ×1.04), but **no model larger than 1B has been trained yet**: those numbers are an
+  extrapolation of the probe's calibration.
+- Adaptive halting (`kl`, threshold 5e-2) gives almost the same perplexity with slightly fewer mean iterations
+  (Qwen P8C10: 17.65 at 2.95 mean iterations) but does not make decoding faster on this GPU.
+- Perplexity is in-domain (trained and evaluated on Wikipedia text). Downstream benchmarks (`lm-eval`) have not
+  been run on the trained models yet.
+
+Raw reports are in [`results/`](results/) (`results.md` / `results.json` per run, `probe.md` per probe run;
+probe reports are written in Italian).
+
+### Probe calibration
+
+The probe predicts the post-training perplexity ratio from the untrained one with a log-linear fit over real
+training runs ([`loopify/probe_calibration.json`](loopify/probe_calibration.json), 6 points: 5 Qwen2.5-0.5B,
+1 Llama-3.2-1B). Predictions made *before* the run vs measured: Llama P6C7 ×1.13 vs ×1.147, Qwen P5C9 ×1.286 vs
+×1.30, Qwen P7C9 ×1.155 vs ×1.156. Good for ranking and rejecting candidates; not a guarantee for other model
+families or sizes.
+
+## What has been verified
+
+- **Unit tests** (`pytest`, 206 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
+  gemma, gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. They cover exact equivalence at 1 iteration, exact
+  per-iteration KV cache vs full recompute, `generate()`, sliding window, more iterations at test time, LoRA (SVD
+  reconstruction, gradients per iteration, Conv1D, `peft` on top), halting, save/load, distillation, resume,
+  unrolled export.
+- **Compatibility check** (tiny random models, transformers 5.27): exact also for olmo2, granite, smollm3,
+  starcoder2, cohere, glm, stablelm, helium, exaone4, falcon, gptj, bloom, opt and MoE models (mixtral, qwen2_moe,
+  qwen3_moe, olmoe, deepseek_v3, gpt_oss).
+- **Real training and evaluation**: only Qwen2.5-0.5B and Llama-3.2-1B (table above). Probe also run on
+  Qwen2.5-3B.
+- **Unrolled export → GGUF**: Qwen P8C10 exported, converted with llama.cpp (Q8_0 and F16) and run; F16 greedy
+  output matches transformers fp32.
+
+**Not supported**: hybrid / state-space architectures (Mamba, Jamba, Falcon-H1) and linear-attention models
+(Qwen3-Next): the loop breaks their recurrent state. Encoder-decoder models are out of scope.
+
+## How it works
+
+No re-implementation of any model's forward and no global monkey-patching.
+
+1. **Architecture discovery** (`loopify/registry.py`). A registry maps `model_type` → path of the decoder stack
+   and final norm (Llama, Mistral, Qwen2/3, Gemma 1/2/3, Phi, Phi-3, GPT-2, GPT-NeoX, OLMo, Granite, ...). For
+   unregistered models a heuristic finds the largest homogeneous `ModuleList` of length `num_hidden_layers` and the
+   final norm. New families: `register_architecture(ArchitectureSpec(...), "my_type")`.
+2. **Partition.** The N layers become `prelude` (first P), a middle span of M = N−P−C layers replaced by a core of K
+   layers, and `coda` (last C). Core init (`core_init`): `subset`, `lower`, `stepwise` or `average` (mean of the
+   layers being tied, as in Relaxed Recursive Transformers).
+3. **Proxy in the ModuleList.** Core layers are replaced by `CoreProxy`. The model's own forward (embeddings, RoPE,
+   masks for every attention type, final norm, LM head, `generate()`) stays intact. At iteration 0 each proxy runs
+   its layer and *records* the call; the last proxy then replays the core for further iterations, changing only
+   the hidden state. Positions do not advance between iterations and every layer always gets the mask of its type.
+4. **Input injection** (`injection`): `none`, `add`, `linear` (`W[h;e]`, init `[I,0]`), `gated`
+   (`h + tanh(g)·W[h;e]`, g=0). All variants are the identity at init: **with `max_iters=1` and the core equal to
+   the middle span, logits match the original**.
+5. **KV cache** (`cache_strategy`): `per_iteration` (one slot per iteration and core layer; incremental decoding
+   is exactly equal to full recompute) or `shared` (one slot per core layer, original memory, approximate).
+   Works with `generate()`, `DynamicCache`, beam search and left padding.
+6. **Adaptive per-token halting** (`HaltingConfig`): `convergence`, `kl` (logit lens) or `act` (learned head with
+   ponder cost). Halted tokens freeze their state; when the whole batch has halted the loop stops.
+7. **LoRA on the core** (`LoopLoraConfig`): `per_iteration`, `shared` or `both`. `init="svd"` initialises the
+   adapter of iteration t from the truncated SVD of the difference between the original layer it replaces and the
+   shared weight: at full rank the looped model **reconstructs the original**. `peft` LoRA can be stacked on top.
 
 ## Training (uptraining)
 
-`scripts/uptrain.py` (accelerate):
-- distillazione dal modello originale (KL sui logit, temperatura) + LM loss;
-- `n_iters` campionato per batch (uniforme o log-normal Poisson come Geiping);
-- truncated BPTT sulle ultime k iterazioni (`--bptt-k`): il prelude riceve comunque gradiente tramite l'injection;
-- gradient checkpointing compatibile con la LoRA per iterazione;
-- bf16;
-- ponder cost per ACT.
+`scripts/uptrain.py` (accelerate): logit distillation from the original model + LM loss, optional hidden-state
+distillation (`--hidden-kd final|trajectory`), random number of iterations per batch, truncated BPTT
+(`--bptt-k`), gradient checkpointing, bf16/fp16, checkpoint and resume (`--save-every`, `--resume`), warm start
+(`--init-from`). By default only the loop parameters are trained; `--train-core` also trains the core.
+`scripts/sweep_init.py` compares starting configurations before training.
 
-Opzioni per allenare meglio con poca GPU:
-- `--hidden-kd final|trajectory`: distillazione anche degli stati interni. Con `final` l'output del core deve
-  imitare lo stato del teacher all'ingresso della coda. Con `trajectory` lo stato dopo l'iterazione t su n deve
-  imitare quello del teacher alla profondità proporzionale `P + round((t+1)·M/n)` dello span sostituito. È un
-  segnale denso per ogni iterazione, ed è zero esatto quando l'init SVD ricostruisce l'originale (testato).
-- `scripts/sweep_init.py`: confronta la perplexity di più configurazioni di partenza (core 4×4 o 8×2, average,
-  stepwise o subset, con o senza LoRA SVD) prima di spendere ore di training.
-
-Di default si allenano solo i parametri del loop (injection, LoRA, halting). Con `--train-core` si allena anche il core.
+Recipe used for the results above (fits in 8 GB for Qwen2.5-0.5B):
 
 ```bash
-accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 4 --coda 4 --core-layers 4 \
-  --core-init average --max-iters 4 --lora-r 64 --lora-init svd --dataset HuggingFaceFW/fineweb-edu \
-  --dataset-config sample-10BT --seq-len 1024 --batch-size 8 --grad-accum 4 --steps 2000 --lr 2e-4 \
-  --kd-weight 1 --lm-weight 0.1 --bptt-k 2 --bf16 --grad-ckpt --output runs/qwen-loop
+accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --coda 10 --core-layers 2 \
+  --core-init average --max-iters 3 --lora-r 64 --lora-init svd --seq-len 512 --batch-size 2 --grad-accum 16 \
+  --steps 1000 --lr 2e-4 --warmup 100 --kd-weight 1 --lm-weight 0.1 --hidden-kd trajectory --hidden-weight 1.0 \
+  --bptt-k 2 --fp16 --grad-ckpt --save-every 200 --resume --output runs/qwen-loop-p8c10
 ```
 
-## Valutazione
+## Is looping worth it? (probe before training)
 
-`scripts/evaluate.py` confronta tre varianti:
-- `original`;
-- `reduced`: stessa partizione, 1 iterazione, senza LoRA. È il modello non-looped a pari parametri;
-- `looped`: checkpoint o loopify non allenato.
-
-Metriche:
-- perplexity WikiText-2 al variare delle iterazioni a test-time;
-- ms e memoria di picco per token generato;
-- distribuzione delle iterazioni per token con halting;
-- lm-eval-harness (`--lm-eval arc_easy,arc_challenge,hellaswag,gsm8k,mmlu --lm-eval-limit N`). Il modello passato
-  a `HFLM` è il `base_model` già loopificato, quindi qualunque tool HF funziona.
-
-Output in `results.json` e `results.md`.
+`scripts/probe.py` measures, with frozen weights, layer redundancy (angular distance, update norms, update
+similarity, weight dispersion) and tolerance (NLL increase when a layer is skipped or repeated), ranks all
+prelude/coda/core partitions, really loopifies the best ones (untrained) and turns their perplexity gap into a
+predicted post-training gap with the calibration fit. Verdict: `conviene` / `da provare` / `non conviene`
+(worth it / worth trying / not worth it).
 
 ```bash
-python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop --iters 1,2,4,8 \
-  --halting kl --halting-threshold 1e-3 --lm-eval arc_easy,hellaswag --lm-eval-limit 500 --out results/qwen
+python scripts/probe.py --model Qwen/Qwen2.5-0.5B --fp16 --out results/probe_qwen05
+python scripts/probe.py --smoke   # tiny random model, CPU, no download
 ```
 
-## Risultati
+## Evaluation
 
-**Nessun risultato su modelli reali è stato ancora misurato.** L'ambiente di sviluppo non aveva GPU né accesso
-all'Hub HF. Cosa è stato eseguito:
+`scripts/evaluate.py` compares `original`, `reduced` (same partition, 1 iteration, no LoRA) and `looped`:
+perplexity vs iterations, ms and peak memory per generated token, iterations per token with halting, and
+lm-eval-harness tasks (`--lm-eval arc_easy,hellaswag ...`).
 
-- **Test pytest (174, verdi, CPU)** su modelli tiny random di 11 famiglie: llama, qwen2, qwen3, mistral, gemma,
-  gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. Coprono:
-  - discovery;
-  - equivalenza a 1 iterazione;
-  - cache esatta per-iterazione vs ricalcolo;
-  - `generate()` con e senza cache;
-  - sliding window oltre la finestra;
-  - aumento delle iterazioni a test-time;
-  - LoRA (no-op all'init, ricostruzione SVD a rango pieno, gradienti per iterazione, Conv1D, peft sopra);
-  - halting (tutti i criteri, early exit, slot di cache allineati, ACT con ponder cost e `min_iters`);
-  - save/load completo e solo adapter (dtype preservato);
-  - distillazione che riduce la loss, truncated BPTT, gradient checkpointing.
-- `uptrain.py --smoke` ed `evaluate.py --smoke` eseguiti end-to-end su un modello tiny random. Verificano solo che
-  gli script girino: i numeri di quell'esecuzione non hanno valore.
+```bash
+python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p8c10 --prelude 8 --coda 10 \
+  --core-layers 2 --core-init average --iters 1,2,3,4 --variants original,looped --out results/qwen_p8c10
+```
 
-Da eseguire su GPU 24 GB: le due righe di comando sopra per Qwen2.5-0.5B, poi lo stesso con `meta-llama/Llama-3.2-1B`.
+## Unrolled export (plain Hugging Face model)
 
-## Limiti noti
+`scripts/unroll.py` (API: `loopify.unroll`) expands the core into `K*T` real layers, one per iteration, each with
+its iteration's LoRA merged. The result loads with `AutoModelForCausalLM.from_pretrained` without loopify and can
+be converted to GGUF with llama.cpp.
 
-- Supportata solo `DynamicCache` (anche sliding window). `StaticCache` viene rifiutata con un errore esplicito per
-  T > 1.
-- **Early exit + cache `per_iteration`**: quando tutto il batch si ferma all'iterazione e, gli slot e..T−1 ricevono
-  una copia del K/V dell'ultima iterazione eseguita. In un forward completo, invece, quei token avrebbero continuato
-  a essere ricalcolati (congelati) finché altri token del batch erano attivi. Quindi con halting il decoding con
-  cache è approssimato e dipende dalla composizione del batch. Senza halting è esatto.
-- La cache `shared` è un'approssimazione per costruzione (i token passati espongono solo il K/V dell'ultima
-  iterazione).
-- `average`/`stepwise` con LoRA SVD: norm e bias differiscono tra layer e non vengono adattati per iterazione. La
-  ricostruzione è esatta solo se coincidono (es. Llama all'init).
-- Halting `kl` usa il logit-lens (norm finale + LM head sullo stato del core, senza la coda): costa un proiezione sul
-  vocabolario per iterazione.
-- Un solo device: `device_map` multi-GPU non è gestito.
-- `output_hidden_states` include un elemento per ogni chiamata ai layer, quindi anche le iterazioni del core.
-- GPT-2 con `scale_attn_by_inverse_layer_idx=True` non è supportato.
-- Lo stato per-forward è nell'istanza: non chiamare lo stesso modello da più thread contemporaneamente.
+- It is **as large as an un-looped model** with `P + K*T + C` layers (for Qwen P8C10 K2×3: 24 layers, the same as
+  the original). It is useful for running a trained loop in standard tools, not for saving memory.
+- Exact only when the loop was trained with `--injection none`. A trained `gated`/`linear`/`add` injection needs
+  `--injection drop` (approximate; the script measures the gap). Measured on Qwen P8C10: injection `none` → looped
+  17.73, unrolled 17.74 (KL 0.0008); injection `gated` dropped → 17.61 → 18.62.
+- Fixed number of iterations; no adaptive halting.
+
+```bash
+python scripts/unroll.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p8c10-noinj \
+  --dtype bfloat16 --eval-tokens 100000 --out exports/qwen-p8c10-unrolled
+```
+
+## Limitations
+
+- Only `DynamicCache`; `StaticCache` is rejected for T > 1.
+- Early exit with the `per_iteration` cache is approximate (depends on batch composition); exact without halting.
+  The `shared` cache is approximate by construction.
+- With `average`/`stepwise` init, norms and biases are not adapted per iteration.
+- Single device only (no multi-GPU `device_map`).
+- `output_hidden_states` contains one entry per layer call, including core iterations.
+- GPT-2 with `scale_attn_by_inverse_layer_idx=True` is not supported.
+- Per-forward state lives on the instance: do not call the same model from several threads.
 
 ## Prior art
 
 - Dehghani et al. 2018, *Universal Transformers* (ACT).
-- Bae et al. 2024, *Relaxed Recursive Transformers* (init average/stepwise, LoRA per iterazione, early exit).
+- Bae et al. 2024, *Relaxed Recursive Transformers* (average/stepwise init, per-iteration LoRA, early exit).
 - Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning* (prelude/core/coda, input injection,
-  cache condivisa).
+  shared cache).
 
-Differenze di loopify:
-- funziona su qualunque modello HF senza riscriverne il forward (proxy + replay);
-- cache per-iterazione esatta e cache condivisa selezionabili, con estensione a più iterazioni a test-time;
-- criteri di halting pluggable con early exit che non rompe il batching;
-- init SVD che ricostruisce il modello originale.
+loopify works on any HF decoder-only model without rewriting its forward, offers exact per-iteration and shared
+caches, pluggable halting that keeps batching dense, an SVD init that reconstructs the original model, a
+no-training probe and an exact unrolled export.
 
-## Struttura
+## Layout
 
 ```
-loopify/  config.py  registry.py  core.py  model.py  modules.py  halting.py  training.py
-scripts/  uptrain.py  evaluate.py
-tests/    test_equivalence.py  test_cache.py  test_lora.py  test_halting.py  test_save_train.py  test_review_fixes.py
+loopify/  config.py registry.py core.py model.py modules.py halting.py training.py probe.py unroll.py
+scripts/  uptrain.py evaluate.py probe.py unroll.py sweep_init.py
+tests/    pytest suite (CPU, tiny random models)
+results/  measured runs and probe reports
 ```
 
 ## Google Colab
 
-`notebooks/loopify_colab.ipynb` lancia `sweep_init.py`, `uptrain.py` ed `evaluate.py` su una GPU Colab (T4 16 GB),
-con checkpoint, log e risultati su Google Drive (`MyDrive/loopify/<RUN_NAME>/`). Se la sessione si chiude basta
-riaprire il notebook ed eseguire tutto: il training riprende dall'ultimo checkpoint (`--save-every`/`--resume`) e i
-passi già conclusi vengono saltati. Finché il repository è privato serve il segreto Colab `GITHUB_TOKEN`
-(token fine-grained, sola lettura dei contenuti di questo repository); `HF_TOKEN` solo per modelli gated.
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/combined/notebooks/loopify_colab.ipynb)
+`notebooks/loopify_colab.ipynb` runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
+with checkpoints, logs and results on Google Drive (`MyDrive/loopify/<RUN_NAME>/`). If the session closes, reopen
+the notebook and run all: training resumes from the last checkpoint (`--save-every`/`--resume`) and finished steps
+are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is needed (fine-grained token,
+read-only contents of this repository); `HF_TOKEN` only for gated models.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopify_colab.ipynb)
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). Trained adapters are derived from their base models and are also
+subject to the base model's license (e.g. Qwen2.5-0.5B: Apache 2.0; Llama 3.2: Llama 3.2 Community License).

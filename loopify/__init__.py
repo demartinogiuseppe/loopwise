@@ -3,6 +3,7 @@
 from .config import HaltingConfig, LoopConfig, LoopLoraConfig
 from .halting import Halting, register_halting
 from .model import LoopedModel, loopify
+from .probe import ProbeConfig, probe
 from .registry import ArchitectureSpec, register_architecture, registered_model_types, resolve_architecture
 
 __all__ = [
@@ -12,7 +13,9 @@ __all__ = [
     "LoopConfig",
     "LoopLoraConfig",
     "LoopedModel",
+    "ProbeConfig",
     "loopify",
+    "probe",
     "register_architecture",
     "register_halting",
     "registered_model_types",

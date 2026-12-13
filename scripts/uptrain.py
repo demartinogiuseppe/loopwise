@@ -149,6 +149,11 @@ def build_models(args):
         from loopify.model import ADAPTER_NAME, WEIGHTS_NAME
         path = os.path.join(args.init_from, ADAPTER_NAME)
         sd = load_file(path if os.path.exists(path) else os.path.join(args.init_from, WEIGHTS_NAME))
+        own = dict(student.named_parameters())
+        dropped = [k for k in sd if ".injection." in k and k not in own]
+        if dropped:  # e.g. warm start of an injection="none" run from a gated one
+            print(f"warm start: ignoring injection weights not used by --injection {args.injection}: {dropped}")
+            sd = {k: v for k, v in sd.items() if k not in dropped}
         _, unexpected = student.load_state_dict(sd, strict=False)
         if unexpected:
             raise RuntimeError(f"--init-from: unexpected keys {unexpected[:5]}")
