@@ -85,6 +85,17 @@ def _build_core(layers: nn.ModuleList, middle: list[int], K: int, cfg: LoopConfi
     raise ValueError(f"unknown core_init {mode!r}")
 
 
+def core_source_indices(middle: list[int], K: int, cfg: LoopConfig) -> list[int]:
+    """Original layer index whose structure (attention type, ...) core layer j inherits."""
+    if cfg.core_init == "average":
+        return [middle[j] for j in range(K)]
+    if cfg.core_init == "stepwise":
+        return [middle[j * (len(middle) // K)] for j in range(K)]
+    if cfg.core_init == "lower":
+        return middle[:K]
+    return middle[cfg.core_start:cfg.core_start + K]
+
+
 class LoopedModel(nn.Module):
     """A causal LM whose middle layers were turned into a weight-shared recurrent core.
 
@@ -296,14 +307,7 @@ def loopify(model: nn.Module, config: LoopConfig | None = None, **overrides: Any
     orig_types = getattr(text_cfg, "layer_types", None)
 
     core = _build_core(layers, middle_idx, K, cfg)
-    if cfg.core_init == "average":
-        core_types_src = [middle_idx[j] for j in range(K)]
-    elif cfg.core_init == "stepwise":
-        core_types_src = [middle_idx[j * (len(middle_idx) // K)] for j in range(K)]
-    elif cfg.core_init == "lower":
-        core_types_src = middle_idx[:K]
-    else:
-        core_types_src = middle_idx[cfg.core_start:cfg.core_start + K]
+    core_types_src = core_source_indices(middle_idx, K, cfg)
 
     # reference layers (what iteration t of core layer j replaces), used for LoRA SVD init
     reference: dict[tuple[int, int], dict[str, torch.Tensor]] = {}
