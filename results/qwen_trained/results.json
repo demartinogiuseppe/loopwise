@@ -1,0 +1,90 @@
+{
+  "args": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "checkpoint": "runs/qwen-loop",
+    "variants": "original,reduced,looped",
+    "prelude": 4,
+    "coda": 4,
+    "core_layers": 4,
+    "core_init": "average",
+    "iters": "1,2,4,8",
+    "halting": null,
+    "halting_threshold": 0.01,
+    "seq_len": 512,
+    "max_eval_tokens": 100000,
+    "gen_tokens": 64,
+    "lm_eval": "",
+    "lm_eval_limit": null,
+    "dtype": "bfloat16",
+    "out": "results/qwen_trained",
+    "smoke": false
+  },
+  "device": "cuda",
+  "variants": {
+    "original": {
+      "params": 494032768,
+      "by_iters": {
+        "-": {
+          "ppl": 16.93598716437588,
+          "ms_per_token": 33.95088593970286,
+          "peak_mem_gb": 0.9426674842834473
+        }
+      }
+    },
+    "reduced": {
+      "params": 316690688,
+      "by_iters": {
+        "-": {
+          "ppl": 4624.276449304916,
+          "ms_per_token": 19.074496874964098,
+          "peak_mem_gb": 0.6084222793579102,
+          "iters_hist": {
+            "1": 1.0
+          },
+          "mean_iters": 1.0
+        }
+      }
+    },
+    "looped": {
+      "params": 340152576,
+      "by_iters": {
+        "1": {
+          "ppl": 43.505297383355604,
+          "ms_per_token": 23.26063437794801,
+          "peak_mem_gb": 0.6521234512329102,
+          "iters_hist": {
+            "1": 1.0
+          },
+          "mean_iters": 1.0
+        },
+        "2": {
+          "ppl": 38.5156650819811,
+          "ms_per_token": 33.17060624976875,
+          "peak_mem_gb": 0.6523675918579102,
+          "iters_hist": {
+            "2": 1.0
+          },
+          "mean_iters": 2.0
+        },
+        "4": {
+          "ppl": 34.80160669696739,
+          "ms_per_token": 52.55892031345866,
+          "peak_mem_gb": 0.6528558731079102,
+          "iters_hist": {
+            "4": 1.0
+          },
+          "mean_iters": 4.0
+        },
+        "8": {
+          "ppl": 50.475460411600906,
+          "ms_per_token": 92.52263750022394,
+          "peak_mem_gb": 0.6538324356079102,
+          "iters_hist": {
+            "8": 1.0
+          },
+          "mean_iters": 8.0
+        }
+      }
+    }
+  }
+}

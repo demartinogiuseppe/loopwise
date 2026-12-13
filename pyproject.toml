@@ -1,13 +1,28 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "loopify"
 version = "0.1.0"
 description = "Turn any Hugging Face decoder-only LLM into a looped (recurrent-depth) transformer"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Giuseppe De Martino" }]
 requires-python = ">=3.10"
-dependencies = ["torch>=2.2", "transformers>=5.0", "safetensors"]
+dependencies = ["torch>=2.2", "transformers>=5.0", "safetensors", "huggingface_hub"]
+keywords = ["looped transformer", "recurrent depth", "llm", "transformers", "lora", "parameter sharing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/demartinogiuseppe/transformer-loopify"
+Issues = "https://github.com/demartinogiuseppe/transformer-loopify/issues"
 
 [project.optional-dependencies]
 train = ["accelerate", "datasets"]
@@ -16,6 +31,9 @@ dev = ["pytest", "peft"]
 
 [tool.setuptools.packages.find]
 include = ["loopify*"]
+
+[tool.setuptools.package-data]
+loopify = ["*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

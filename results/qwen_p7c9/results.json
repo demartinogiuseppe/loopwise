@@ -1,0 +1,84 @@
+{
+  "args": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "checkpoint": "runs/qwen-loop-p7c9",
+    "variants": "looped",
+    "prelude": 7,
+    "coda": 9,
+    "core_layers": 2,
+    "core_init": "average",
+    "iters": "1,2,3,4,5,6",
+    "halting": null,
+    "halting_threshold": 0.01,
+    "seq_len": 512,
+    "max_eval_tokens": 100000,
+    "gen_tokens": 64,
+    "lm_eval": "",
+    "lm_eval_limit": null,
+    "dtype": "bfloat16",
+    "out": "results/qwen_p7c9",
+    "smoke": false
+  },
+  "device": "cuda",
+  "variants": {
+    "looped": {
+      "params": 417895936,
+      "by_iters": {
+        "1": {
+          "ppl": 21.48534533287309,
+          "ms_per_token": 29.55768906031153,
+          "peak_mem_gb": 0.7989530563354492,
+          "iters_hist": {
+            "1": 1.0
+          },
+          "mean_iters": 1.0
+        },
+        "2": {
+          "ppl": 20.33381455355929,
+          "ms_per_token": 34.191856251709396,
+          "peak_mem_gb": 0.7990751266479492,
+          "iters_hist": {
+            "2": 1.0
+          },
+          "mean_iters": 2.0
+        },
+        "3": {
+          "ppl": 19.93594848014719,
+          "ms_per_token": 39.17879062646534,
+          "peak_mem_gb": 0.7991971969604492,
+          "iters_hist": {
+            "3": 1.0
+          },
+          "mean_iters": 3.0
+        },
+        "4": {
+          "ppl": 19.582768589648758,
+          "ms_per_token": 45.24947031313786,
+          "peak_mem_gb": 0.7993192672729492,
+          "iters_hist": {
+            "4": 1.0
+          },
+          "mean_iters": 4.0
+        },
+        "5": {
+          "ppl": 19.743658077097397,
+          "ms_per_token": 49.49769999802811,
+          "peak_mem_gb": 0.7994413375854492,
+          "iters_hist": {
+            "5": 1.0
+          },
+          "mean_iters": 5.0
+        },
+        "6": {
+          "ppl": 20.28345223703689,
+          "ms_per_token": 56.39265937497839,
+          "peak_mem_gb": 0.7995634078979492,
+          "iters_hist": {
+            "6": 1.0
+          },
+          "mean_iters": 6.0
+        }
+      }
+    }
+  }
+}

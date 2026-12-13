@@ -52,7 +52,7 @@ def parse() -> argparse.Namespace:
     p.add_argument("--halting", default="none", choices=["none", "convergence", "kl", "act"])
     p.add_argument("--ponder-weight", type=float, default=0.0)
     p.add_argument("--train-core", action="store_true")
-    p.add_argument("--dataset", default="wikitext")
+    p.add_argument("--dataset", default="Salesforce/wikitext")
     p.add_argument("--dataset-config", default="wikitext-103-raw-v1")
     p.add_argument("--text-file", default=None, help="plain text file instead of a HF dataset")
     p.add_argument("--seq-len", type=int, default=1024)
@@ -65,11 +65,22 @@ def parse() -> argparse.Namespace:
     p.add_argument("--lm-weight", type=float, default=0.1)
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--bptt-k", type=int, default=None)
+    p.add_argument("--hidden-kd", default="none", choices=["none", "final", "trajectory"],
+                   help="also distil the teacher's internal states (final core output or per-iteration trajectory)")
+    p.add_argument("--hidden-weight", type=float, default=1.0)
     p.add_argument("--bf16", action="store_true")
+    p.add_argument("--fp16", action="store_true",
+                   help="fp16 frozen weights + fp32 trainable params + loss scaling (GPUs without fast bf16, e.g. Turing)")
     p.add_argument("--grad-ckpt", action="store_true")
     p.add_argument("--output", default="runs/loop")
     p.add_argument("--log-every", type=int, default=10)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--init-from", default=None,
+                   help="warm start: load loop parameters from a directory saved by this script (fresh optimizer/LR)")
+    p.add_argument("--skip-batches", type=int, default=0,
+                   help="skip this many micro-batches of the data stream first (e.g. data already seen)")
+    p.add_argument("--save-every", type=int, default=0, help="write a resumable checkpoint every N steps (0: never)")
+    p.add_argument("--resume", action="store_true", help="resume from <output>/ckpt.pt if it exists")
     p.add_argument("--smoke", action="store_true")
     return p.parse_args()
 
@@ -77,8 +88,9 @@ def parse() -> argparse.Namespace:
 def token_stream(args, tokenizer):
     """Yields fixed-length blocks of token ids, packing documents."""
     if args.smoke:
+        g = torch.Generator().manual_seed(args.seed)  # own generator: the stream is reproducible and skippable
         while True:
-            yield torch.randint(0, tokenizer, (args.seq_len,))
+            yield torch.randint(0, tokenizer, (args.seq_len,), generator=g)
     from datasets import load_dataset
 
     if args.text_file:
@@ -107,7 +119,7 @@ def batches(args, tokenizer):
 def build_models(args):
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
-    dtype = torch.bfloat16 if args.bf16 else torch.float32
+    dtype = torch.bfloat16 if args.bf16 else torch.float16 if args.fp16 else torch.float32
     if args.smoke:
         cfg = AutoConfig.for_model("llama", vocab_size=256, hidden_size=64, intermediate_size=128,
                                    num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2)
@@ -132,10 +144,58 @@ def build_models(args):
     )
     student = loopify(student_base, lcfg)
     student.freeze_base(train_core=args.train_core)
+    if args.init_from:
+        from safetensors.torch import load_file
+        from loopify.model import ADAPTER_NAME, WEIGHTS_NAME
+        path = os.path.join(args.init_from, ADAPTER_NAME)
+        sd = load_file(path if os.path.exists(path) else os.path.join(args.init_from, WEIGHTS_NAME))
+        own = dict(student.named_parameters())
+        dropped = [k for k in sd if ".injection." in k and k not in own]
+        if dropped:  # e.g. warm start of an injection="none" run from a gated one
+            print(f"warm start: ignoring injection weights not used by --injection {args.injection}: {dropped}")
+            sd = {k: v for k, v in sd.items() if k not in dropped}
+        _, unexpected = student.load_state_dict(sd, strict=False)
+        if unexpected:
+            raise RuntimeError(f"--init-from: unexpected keys {unexpected[:5]}")
+        print(f"warm start: loaded {len(sd)} tensors from {args.init_from}")
+    if args.fp16:  # GradScaler cannot unscale fp16 gradients: keep trainable params in fp32
+        for p in student.parameters():
+            if p.requires_grad:
+                p.data = p.data.float()
     if args.grad_ckpt:
         student.base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         student.base_model.config.use_cache = False
     return teacher, student, tokenizer
+
+
+def save_checkpoint(path, raw, opt, sched, acc, step) -> None:
+    """Resumable state: trainable params, optimizer, LR schedule, loss scaler, RNG, next step."""
+    state = {
+        "params": {n: p.detach().cpu() for n, p in raw.named_parameters() if p.requires_grad},
+        "opt": opt.state_dict(), "sched": sched.state_dict(),
+        "scaler": acc.scaler.state_dict() if acc.scaler is not None else None,
+        "step": step,
+        "rng": {"torch": torch.get_rng_state(), "py": random.getstate(),
+                "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None},
+    }
+    torch.save(state, path + ".tmp")
+    os.replace(path + ".tmp", path)  # atomic: a crash mid-write keeps the previous checkpoint
+
+
+def load_checkpoint(path, raw, opt, sched, acc) -> int:
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    _, unexpected = raw.load_state_dict(state["params"], strict=False)
+    if unexpected:
+        raise RuntimeError(f"checkpoint: unexpected keys {unexpected[:5]}")
+    opt.load_state_dict(state["opt"])
+    sched.load_state_dict(state["sched"])
+    if state["scaler"] is not None and acc.scaler is not None:
+        acc.scaler.load_state_dict(state["scaler"])
+    torch.set_rng_state(state["rng"]["torch"])
+    random.setstate(state["rng"]["py"])
+    if state["rng"]["cuda"] is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["rng"]["cuda"])
+    return state["step"]
 
 
 def main() -> None:
@@ -149,7 +209,7 @@ def main() -> None:
     torch.manual_seed(args.seed)
     from accelerate import Accelerator
 
-    acc = Accelerator(mixed_precision="bf16" if args.bf16 else "no", gradient_accumulation_steps=args.grad_accum)
+    acc = Accelerator(mixed_precision="bf16" if args.bf16 else "fp16" if args.fp16 else "no", gradient_accumulation_steps=args.grad_accum)
     teacher, student, tokenizer = build_models(args)
     student.train()
     if acc.is_main_process:
@@ -162,13 +222,21 @@ def main() -> None:
     teacher.to(acc.device)
     ucfg = UptrainConfig(min_iters=args.min_iters, max_iters=args.max_iters, iters_distribution=args.iters_dist,
                          kd_weight=args.kd_weight, lm_weight=args.lm_weight, temperature=args.temperature,
-                         ponder_weight=args.ponder_weight)
+                         ponder_weight=args.ponder_weight, hidden_kd=args.hidden_kd,
+                         hidden_weight=args.hidden_weight)
     raw = acc.unwrap_model(student)
-    data = batches(args, tokenizer)
     os.makedirs(args.output, exist_ok=True)
+    ckpt = os.path.join(args.output, "ckpt.pt")
+    start = 0
+    if args.resume and os.path.exists(ckpt):
+        start = load_checkpoint(ckpt, raw, opt, sched, acc)
+        print(f"resumed from {ckpt} at step {start}", flush=True)
+    data = batches(args, tokenizer)
+    for _ in range(args.skip_batches + start * args.grad_accum):  # continue the stream where it stopped
+        next(data)
     log_f = open(os.path.join(args.output, "train_log.jsonl"), "a")
     t0 = time.time()
-    for step in range(args.steps):
+    for step in range(start, args.steps):
         for _ in range(args.grad_accum):
             batch = {k: v.to(acc.device) for k, v in next(data).items()}
             with acc.accumulate(student):
@@ -181,9 +249,13 @@ def main() -> None:
                 opt.zero_grad(set_to_none=True)
         if acc.is_main_process and (step % args.log_every == 0 or step == args.steps - 1):
             logs.update(step=step, lr=sched.get_last_lr()[0], elapsed=round(time.time() - t0, 1))
+            if torch.cuda.is_available():
+                logs["max_mem_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
             print(json.dumps(logs), flush=True)
             log_f.write(json.dumps(logs) + "\n")
             log_f.flush()
+        if args.save_every and acc.is_main_process and (step + 1) % args.save_every == 0 and step + 1 < args.steps:
+            save_checkpoint(ckpt, raw, opt, sched, acc, step + 1)
     if acc.is_main_process:
         raw.save_pretrained(args.output, adapter_only=not args.train_core and not args.smoke)
         print(f"saved to {args.output}")

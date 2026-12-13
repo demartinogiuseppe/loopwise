@@ -1,0 +1,86 @@
+{
+  "args": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "checkpoint": "runs/qwen-loop-p8c10-long",
+    "variants": "looped",
+    "prelude": 8,
+    "coda": 10,
+    "core_layers": 2,
+    "core_init": "average",
+    "iters": "1,2,3,4,6",
+    "halting": "kl",
+    "halting_threshold": 0.01,
+    "seq_len": 512,
+    "max_eval_tokens": 100000,
+    "gen_tokens": 64,
+    "lm_eval": "",
+    "lm_eval_limit": null,
+    "dtype": "bfloat16",
+    "out": "results/qwen_p8c10_long_kl1e-2",
+    "smoke": false
+  },
+  "device": "cuda",
+  "variants": {
+    "looped": {
+      "params": 444787968,
+      "by_iters": {
+        "1": {
+          "ppl": 18.48842371873435,
+          "ms_per_token": 31.367890624096617,
+          "peak_mem_gb": 1.0266952514648438,
+          "iters_hist": {
+            "1": 1.0
+          },
+          "mean_iters": 1.0
+        },
+        "2": {
+          "ppl": 17.96056285393229,
+          "ms_per_token": 38.41047187597724,
+          "peak_mem_gb": 1.0266952514648438,
+          "iters_hist": {
+            "1": 0.00228,
+            "2": 0.99772
+          },
+          "mean_iters": 1.99772
+        },
+        "3": {
+          "ppl": 17.629874035082597,
+          "ms_per_token": 44.536281249747844,
+          "peak_mem_gb": 1.0266952514648438,
+          "iters_hist": {
+            "1": 0.00228,
+            "2": 0.00442,
+            "3": 0.9933
+          },
+          "mean_iters": 2.99102
+        },
+        "4": {
+          "ppl": 17.786355263227335,
+          "ms_per_token": 50.694273439148674,
+          "peak_mem_gb": 1.0267548561096191,
+          "iters_hist": {
+            "1": 0.00228,
+            "2": 0.00442,
+            "3": 0.0033,
+            "4": 0.99
+          },
+          "mean_iters": 3.98102
+        },
+        "6": {
+          "ppl": 19.13036977791522,
+          "ms_per_token": 63.25312968692742,
+          "peak_mem_gb": 1.0268769264221191,
+          "iters_hist": {
+            "1": 0.00228,
+            "2": 0.00442,
+            "3": 0.0033,
+            "4": 0.00505,
+            "5": 0.00456,
+            "6": 0.98039
+          },
+          "mean_iters": 5.94636
+        }
+      }
+    }
+  }
+}
