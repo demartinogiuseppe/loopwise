@@ -164,7 +164,8 @@ def weight_distances(model: nn.Module) -> tuple[torch.Tensor, torch.Tensor]:
     names = [n for n, p in layers[0].named_parameters() if p.dim() == 2]
     params = [dict(l.named_parameters()) for l in layers]
     for n in names:
-        W = torch.stack([params[i][n].detach().float().flatten() for i in range(N)])
+        # on CPU: N stacked fp32 copies of one weight do not fit next to a multi-GB model on the GPU
+        W = torch.stack([params[i][n].detach().cpu().float().flatten() for i in range(N)])
         g = (W @ W.T).double().cpu()
         d = g.diagonal()
         sq += d
@@ -231,6 +232,13 @@ def evaluate_candidate(model: nn.Module, batches: list[torch.Tensor], P: int, C:
                        cfg: ProbeConfig) -> dict[str, Any]:
     dev = batches[0].device
     dtype = next(model.parameters()).dtype
+    # A second full copy may not fit on the GPU (e.g. a 3B model on 8 GB): copy on the CPU and move
+    # only the (smaller) loopified model to the GPU, then bring the original back afterwards.
+    size = sum(p.numel() * p.element_size() for p in model.parameters())
+    offload = dev.type == "cuda" and torch.cuda.mem_get_info(dev)[0] < 1.3 * size
+    if offload:
+        model.to("cpu")
+        torch.cuda.empty_cache()
     base = copy.deepcopy(model)
     lora = None
     if cfg.lora_r > 0:
@@ -247,6 +255,8 @@ def evaluate_candidate(model: nn.Module, batches: list[torch.Tensor], P: int, C:
     del lm, base
     if dev.type == "cuda":
         torch.cuda.empty_cache()
+    if offload:
+        model.to(dev)
     return {"nll": nll, "seconds": sec, "params": params}
 
 
