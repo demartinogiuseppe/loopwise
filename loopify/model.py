@@ -226,6 +226,7 @@ class LoopedModel(nn.Module):
         from safetensors.torch import load_file
         from transformers import AutoConfig, AutoModelForCausalLM
 
+        directory = _resolve_directory(directory, kwargs.pop("revision", None))
         cfg = LoopConfig.load(directory)
         full = os.path.join(directory, WEIGHTS_NAME)
         if os.path.exists(full):
@@ -265,6 +266,20 @@ class LoopedModel(nn.Module):
         if unexpected:
             raise RuntimeError(f"unexpected keys in adapter: {unexpected}")
         return looped
+
+
+def _resolve_directory(directory: str | os.PathLike[str], revision: str | None = None) -> str:
+    """Return a local directory: ``directory`` itself if it exists, else a Hugging Face Hub repo id
+    downloaded with ``huggingface_hub.snapshot_download`` (only the loop files, not the base model)."""
+    if os.path.isdir(directory):
+        return str(directory)
+    from huggingface_hub import snapshot_download
+
+    return snapshot_download(
+        repo_id=str(directory),
+        revision=revision,
+        allow_patterns=[CONFIG_NAME, BASE_CONFIG_NAME, ADAPTER_NAME, WEIGHTS_NAME],
+    )
 
 
 def _restore_lora_init(looped: "LoopedModel", cfg: LoopConfig) -> None:

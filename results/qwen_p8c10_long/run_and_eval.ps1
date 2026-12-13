@@ -1,6 +1,6 @@
 # Long run (4000 steps, warm start from the 1000-step p8c10 adapter) + evaluation. Resumable; keeps the PC awake while it runs.
 $ErrorActionPreference = 'Continue'
-Set-Location '<repo>'
+Set-Location (Join-Path $PSScriptRoot '..\..')   # repo root
 $env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'; $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'
 Add-Type -Namespace W -Name P -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
 [W.P]::SetThreadExecutionState([uint32]'0x80000001') | Out-Null   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED

@@ -103,3 +103,9 @@ def test_gradient_checkpointing_matches(tokens):
     m.base_model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     m(tokens).logits.sum().backward()
     torch.testing.assert_close(m.loop.injection.proj.weight.grad, g1, atol=1e-5, rtol=1e-4)
+
+
+def test_from_pretrained_local_directory_is_not_downloaded(tmp_path):
+    from loopify.model import _resolve_directory
+
+    assert _resolve_directory(tmp_path) == str(tmp_path)
