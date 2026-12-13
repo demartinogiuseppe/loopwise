@@ -229,6 +229,15 @@ tests/    pytest suite (CPU, tiny random models)
 results/  measured runs and probe reports
 ```
 
+## Google Colab
+
+`notebooks/loopify_colab.ipynb` runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
+with checkpoints, logs and results on Google Drive (`MyDrive/loopify/<RUN_NAME>/`). If the session closes, reopen
+the notebook and run all: training resumes from the last checkpoint (`--save-every`/`--resume`) and finished steps
+are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is needed (fine-grained token,
+read-only contents of this repository); `HF_TOKEN` only for gated models.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopify_colab.ipynb)
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE). Trained adapters are derived from their base models and are also
