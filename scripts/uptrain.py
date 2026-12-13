@@ -173,11 +173,11 @@ def build_models(args, device=None):
             teacher = None
     else:
         tokenizer = AutoTokenizer.from_pretrained(args.model)
-        student_base = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+        student_base = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, use_kernels=False)
         if args.share_teacher_weights and not args.train_core:
             teacher = None  # built below from the same tensors: one copy of the weights in RAM and VRAM
         else:
-            teacher = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+            teacher = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype, use_kernels=False)
     if teacher is None:
         if device is not None:
             # move first: .to() on the student later would give it new tensors and undo the sharing.
