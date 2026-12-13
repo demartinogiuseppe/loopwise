@@ -20,6 +20,7 @@ Example (single 24 GB GPU):
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import random
@@ -52,6 +53,9 @@ def parse() -> argparse.Namespace:
     p.add_argument("--halting", default="none", choices=["none", "convergence", "kl", "act"])
     p.add_argument("--ponder-weight", type=float, default=0.0)
     p.add_argument("--train-core", action="store_true")
+    p.add_argument("--no-share-teacher-weights", dest="share_teacher_weights", action="store_false",
+                   help="load the teacher as a second full copy (default: teacher shares the frozen tensors "
+                        "of the student, saving one model's worth of RAM and VRAM; ignored with --train-core)")
     p.add_argument("--dataset", default="Salesforce/wikitext")
     p.add_argument("--dataset-config", default="wikitext-103-raw-v1")
     p.add_argument("--text-file", default=None, help="plain text file instead of a HF dataset")
@@ -116,7 +120,38 @@ def batches(args, tokenizer):
         yield {"input_ids": ids, "attention_mask": torch.ones_like(ids)}
 
 
-def build_models(args):
+def shared_teacher(base):
+    """A frozen copy of ``base`` whose parameters and buffers are the *same tensors* (no extra memory).
+
+    Must be called before ``loopify`` (which changes the decoder stack and config of ``base`` in place).
+    Safe because the base weights stay frozen: loopify builds the core from new tensors (average) or
+    wraps the original layers without changing their weights, and only LoRA/injection/halting train.
+    With ``--train-core`` the core weights would change, so a separate teacher is loaded instead.
+    """
+    from transformers import AutoModelForCausalLM
+
+    cfg = copy.deepcopy(base.config)
+    with torch.device("meta"):
+        teacher = AutoModelForCausalLM.from_config(
+            cfg, dtype=next(base.parameters()).dtype,
+            attn_implementation=getattr(base.config, "_attn_implementation", None))
+    src = dict(base.named_parameters(remove_duplicate=False))
+    src_buf = dict(base.named_buffers(remove_duplicate=False))
+    for name, mod in teacher.named_modules():
+        prefix = name + "." if name else ""
+        for k, p in list(mod._parameters.items()):
+            if p is not None:
+                mod._parameters[k] = torch.nn.Parameter(src[prefix + k].data, requires_grad=False)
+        for k, b in list(mod._buffers.items()):
+            if b is not None:
+                mod._buffers[k] = src_buf[prefix + k]
+    leftover = [n for n, t in list(teacher.named_parameters()) + list(teacher.named_buffers()) if t.is_meta]
+    if leftover:
+        raise RuntimeError(f"shared teacher: tensors not found in the base model: {leftover[:5]}")
+    return teacher
+
+
+def build_models(args, device=None):
     from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
     dtype = torch.bfloat16 if args.bf16 else torch.float16 if args.fp16 else torch.float32
@@ -125,13 +160,26 @@ def build_models(args):
                                    num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2)
         torch.manual_seed(args.seed)
         teacher = AutoModelForCausalLM.from_config(cfg)
-        student_base = AutoModelForCausalLM.from_config(cfg)
+        # own config copy: loopify edits the student's config in place (num_hidden_layers), which would
+        # otherwise also truncate the teacher
+        student_base = AutoModelForCausalLM.from_config(copy.deepcopy(cfg))
         student_base.load_state_dict(teacher.state_dict())
         tokenizer = 256
+        if args.share_teacher_weights and not args.train_core:
+            teacher = None
     else:
         tokenizer = AutoTokenizer.from_pretrained(args.model)
-        teacher = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
         student_base = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+        if args.share_teacher_weights and not args.train_core:
+            teacher = None  # built below from the same tensors: one copy of the weights in RAM and VRAM
+        else:
+            teacher = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+    if teacher is None:
+        if device is not None:
+            # move first: .to() on the student later would give it new tensors and undo the sharing.
+            # Bonus: the LoRA SVD init then runs on the GPU instead of the CPU.
+            student_base.to(device)
+        teacher = shared_teacher(student_base)
     teacher.eval().requires_grad_(False)
     lcfg = LoopConfig(
         prelude=args.prelude, coda=args.coda, core_layers=args.core_layers, core_init=args.core_init,
@@ -210,7 +258,7 @@ def main() -> None:
     from accelerate import Accelerator
 
     acc = Accelerator(mixed_precision="bf16" if args.bf16 else "fp16" if args.fp16 else "no", gradient_accumulation_steps=args.grad_accum)
-    teacher, student, tokenizer = build_models(args)
+    teacher, student, tokenizer = build_models(args, device=acc.device)
     student.train()
     if acc.is_main_process:
         student.print_trainable_parameters()
