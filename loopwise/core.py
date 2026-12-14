@@ -180,7 +180,7 @@ class LoopController(nn.Module):
         layers = cache.layers
         if T > 1 and any("Static" in type(l).__name__ for l in layers):
             raise NotImplementedError(
-                "loopify supports DynamicCache (incl. sliding window) only: static caches update their "
+                "loopwise supports DynamicCache (incl. sliding window) only: static caches update their "
                 "write position in place and cannot be shared across loop iterations. Use the default cache.")
         lazy = getattr(cache, "layer_class_to_replicate", None) is not None
         empty = cache.get_seq_length() == 0

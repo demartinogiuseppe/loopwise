@@ -6,12 +6,12 @@ import torch
 from transformers import DynamicCache
 
 from conftest import ALL_FAMILIES, make_model
-from loopify import LoopConfig, loopify
+from loopwise import LoopConfig, to_looped
 
 
 def _looped(family, strategy="per_iteration", T=3, core_layers=2, **kw):
     m = make_model(family)
-    return loopify(m, LoopConfig(prelude=1, coda=1, core_layers=core_layers, max_iters=T, cache_strategy=strategy, **kw))
+    return to_looped(m, LoopConfig(prelude=1, coda=1, core_layers=core_layers, max_iters=T, cache_strategy=strategy, **kw))
 
 
 def _incremental_logits(model, tokens, split, num_iters=None):

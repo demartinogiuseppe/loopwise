@@ -5,12 +5,12 @@ import pytest
 import torch
 
 from conftest import make_model
-from loopify import HaltingConfig, LoopConfig, loopify
-from loopify.halting import Halting, register_halting
+from loopwise import HaltingConfig, LoopConfig, to_looped
+from loopwise.halting import Halting, register_halting
 
 
 def _looped(halting, T=6, injection="none", **kw):
-    return loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=T,
+    return to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=T,
                                                    injection=injection, halting=halting, **kw))
 
 

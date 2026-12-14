@@ -4,12 +4,12 @@ from __future__ import annotations
 import torch
 
 from conftest import make_model
-from loopify import LoopConfig, LoopLoraConfig, loopify
-from loopify.training import UptrainConfig, uptrain_step
+from loopwise import LoopConfig, LoopLoraConfig, to_looped
+from loopwise.training import UptrainConfig, uptrain_step
 
 
 def _student(lora_r=64):
-    return loopify(make_model("llama"), LoopConfig(
+    return to_looped(make_model("llama"), LoopConfig(
         prelude=1, coda=1, core_layers=2, core_init="average", max_iters=2,
         lora=LoopLoraConfig(r=lora_r, alpha=lora_r, init="svd")))
 

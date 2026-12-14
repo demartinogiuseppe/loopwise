@@ -5,13 +5,13 @@ import pytest
 import torch
 
 from conftest import make_model
-from loopify import LoopConfig, LoopLoraConfig, loopify
-from loopify.modules import LoopLoRA
+from loopwise import LoopConfig, LoopLoraConfig, to_looped
+from loopwise.modules import LoopLoRA
 
 
 def test_zero_init_lora_is_noop(tokens):
-    a = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3))
-    b = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3,
+    a = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3))
+    b = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3,
                                                lora=LoopLoraConfig(r=4, mode="both")))
     b.loop.injection.load_state_dict(a.loop.injection.state_dict())
     with torch.no_grad():
@@ -25,7 +25,7 @@ def test_svd_init_recovers_original_model(tokens):
         target = ref(tokens).logits
     cfg = LoopConfig(prelude=1, coda=1, core_layers=2, core_init="average", max_iters=2,
                      lora=LoopLoraConfig(r=64, alpha=64, mode="per_iteration", init="svd"))
-    looped = loopify(make_model("llama"), cfg)
+    looped = to_looped(make_model("llama"), cfg)
     with torch.no_grad():
         out = looped(tokens).logits
     torch.testing.assert_close(out, target, atol=1e-4, rtol=1e-3)
@@ -34,15 +34,15 @@ def test_svd_init_recovers_original_model(tokens):
                          lora=LoopLoraConfig(r=4, mode="per_iteration", init="svd"))
     no_lora = LoopConfig(prelude=1, coda=1, core_layers=2, core_init="average", max_iters=2)
     with torch.no_grad():
-        e_low = (loopify(make_model("llama"), cfg_low)(tokens).logits - target).abs().mean()
-        e_none = (loopify(make_model("llama"), no_lora)(tokens).logits - target).abs().mean()
+        e_low = (to_looped(make_model("llama"), cfg_low)(tokens).logits - target).abs().mean()
+        e_none = (to_looped(make_model("llama"), no_lora)(tokens).logits - target).abs().mean()
     assert e_low < e_none
 
 
 def test_per_iteration_adapters_get_their_own_gradients(tokens):
     cfg = LoopConfig(prelude=1, coda=1, core_layers=1, max_iters=3,
                      lora=LoopLoraConfig(r=2, mode="per_iteration", target_modules=["q_proj"]))
-    looped = loopify(make_model("llama"), cfg)
+    looped = to_looped(make_model("llama"), cfg)
     looped.freeze_base()
     lora = [m for m in looped.modules() if isinstance(m, LoopLoRA)]
     assert len(lora) == 1
@@ -58,7 +58,7 @@ def test_per_iteration_adapters_get_their_own_gradients(tokens):
 
 def test_trainable_parameter_count():
     cfg = LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=2, lora=LoopLoraConfig(r=4))
-    looped = loopify(make_model("llama"), cfg)
+    looped = to_looped(make_model("llama"), cfg)
     looped.freeze_base()
     names = [n for n, p in looped.named_parameters() if p.requires_grad]
     assert names and all(("iter_" in n) or ("loop." in n) for n in names)
@@ -66,7 +66,7 @@ def test_trainable_parameter_count():
 
 def test_peft_on_top_of_loopified_model(tokens):
     peft = pytest.importorskip("peft")
-    looped = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=2))
+    looped = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=2))
     pm = peft.get_peft_model(looped.base_model, peft.LoraConfig(r=4, target_modules=["q_proj", "v_proj"]))
     out = looped(tokens).logits
     assert torch.isfinite(out).all()
@@ -76,6 +76,6 @@ def test_peft_on_top_of_loopified_model(tokens):
 
 def test_gpt2_conv1d_lora(tokens):
     cfg = LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=2, lora=LoopLoraConfig(r=4, init="svd"))
-    looped = loopify(make_model("gpt2"), cfg)
+    looped = to_looped(make_model("gpt2"), cfg)
     assert any(isinstance(m, LoopLoRA) and m.transposed for m in looped.modules())
     assert torch.isfinite(looped(tokens).logits).all()
