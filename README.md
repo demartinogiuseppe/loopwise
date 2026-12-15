@@ -252,6 +252,15 @@ are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is 
 read-only contents of this repository); `HF_TOKEN` only for gated models.
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopwise_colab.ipynb)
 
+## Kaggle
+
+`notebooks/loopwise_kaggle.ipynb` is one cell that clones the repository (Kaggle secret `GITHUB_TOKEN`, passed to
+git through the environment so it never appears in logs) and runs `notebooks/kaggle_train.py`: training and
+evaluation as a background "Save & Run All" job on a free T4, everything written to `/kaggle/working/<run>/`.
+Training stops on its own before Kaggle's 12-hour limit and the job always ends normally, so the output is kept;
+to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
+resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hours including evaluation).
+
 ## Former name: loopify
 
 Until v0.1.0 the library was called `loopify`. The name *loopwise* says what it is for: loop with judgement,
@@ -259,15 +268,6 @@ measure with the probe whether looping a model pays off, then convert it. Old co
 `import loopify` is an alias of `loopwise` (it prints a `FutureWarning`) and `loopwise.loopify` is the old name of
 `loopwise.to_looped`. Saved adapters, full models and training checkpoints contain no package name and load
 unchanged. Unrolled exports now write `loopwise_unroll.json` (old exports have `loopify_unroll.json`, only a report).
-
-## Kaggle
-
-`notebooks/loopify_kaggle.ipynb` is one cell that clones the repository (Kaggle secret `GITHUB_TOKEN`, passed to
-git through the environment so it never appears in logs) and runs `notebooks/kaggle_train.py`: training and
-evaluation as a background "Save & Run All" job on a free T4, everything written to `/kaggle/working/<run>/`.
-Training stops on its own before Kaggle's 12-hour limit and the job always ends normally, so the output is kept;
-to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
-resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hours including evaluation).
 
 ## License
 
