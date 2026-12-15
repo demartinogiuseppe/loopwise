@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use loopwise in your work, please cite it as below."
+title: "loopwise: turn open Hugging Face LLMs into looped transformers"
+type: software
+authors:
+  - family-names: "De Martino"
+    given-names: "Giuseppe"
+repository-code: "https://github.com/demartinogiuseppe/loopwise"
+url: "https://pypi.org/project/loopwise/"
+license: Apache-2.0
+version: "0.1.1"
+keywords:
+  - looped transformers
+  - recurrent depth
+  - parameter sharing
+  - llm
+  - transformers

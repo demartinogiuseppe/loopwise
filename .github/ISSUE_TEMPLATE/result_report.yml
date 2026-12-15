@@ -1,0 +1,31 @@
+name: Result report
+description: Share a training or probe result on a model or configuration not in the README
+labels: [result]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: Hugging Face id of the base model
+    validations:
+      required: true
+  - type: input
+    id: config
+    attributes:
+      label: Loop configuration
+      description: prelude / coda / core K×T, LoRA rank, training steps
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Results
+      description: Perplexity (dataset, sequence length) of the original and looped model, parameters, ms/token and GPU. Attach probe.json / results.json if you have them.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Commands
+      description: The probe / uptrain / evaluate commands you ran
+      render: bash
