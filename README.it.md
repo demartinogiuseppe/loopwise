@@ -46,15 +46,15 @@ addestrato e valutato solo su Qwen2.5-0.5B, 1.5B, 3B e Llama-3.2-1B.
 Solo la libreria (`to_looped`, `LoopedModel`, `loopwise.probe`, `loopwise.unroll`):
 
 ```bash
-pip install git+https://github.com/demartinogiuseppe/transformer-loopify
+pip install git+https://github.com/demartinogiuseppe/loopwise
 ```
 
 Gli script usati più sotto (`scripts/probe.py`, `uptrain.py`, `evaluate.py`, `unroll.py`, `sweep_init.py`) non
 vengono installati da pip: clona il repository e lanciali dalla sua cartella.
 
 ```bash
-git clone https://github.com/demartinogiuseppe/transformer-loopify
-cd transformer-loopify
+git clone https://github.com/demartinogiuseppe/loopwise
+cd loopwise
 pip install -e ".[train,eval,dev]"   # [train] accelerate, datasets; [eval] datasets, lm-eval; [dev] pytest, peft
 python scripts/probe.py --smoke      # modello random minuscolo su CPU, nessun download: verifica l'installazione
 pytest                               # facoltativo, circa 15 s su CPU
