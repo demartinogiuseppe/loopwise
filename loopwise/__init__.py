@@ -2,7 +2,7 @@
 
 from .config import HaltingConfig, LoopConfig, LoopLoraConfig
 from .halting import Halting, register_halting
-from .model import LoopedModel, loopify, to_looped
+from .model import LoopedModel, to_looped
 from .probe import ProbeConfig, probe
 from .registry import ArchitectureSpec, register_architecture, registered_model_types, resolve_architecture
 

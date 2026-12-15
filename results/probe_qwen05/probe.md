@@ -1,30 +1,30 @@
 # Loop probe: Qwen/Qwen2.5-0.5B
 
-**Verdetto: PROMETTENTE (SOTTO LA CALIBRAZIONE)**
+**Verdict: PROMISING (BELOW CALIBRATION)**
 
-Configurazione consigliata: prelude 8, coda 10, core 2 layer × 3 iterazioni (layer 8–13 in loop), 12% di parametri in meno.
-Perplexity originale 15.99, loop senza training 34.6.
+Recommended configuration: prelude 8, coda 10, core 2 layers × 3 iterations (layers 8–13 looped), 12% fewer parameters.
+Original perplexity 15.99, untrained loop 34.6.
 
-Il gap senza training (Δln ppl 0.77) è molto sotto i punti di calibrazione (da 4.27 in su): ottimo segnale, ma nessuna stima numerica dopo il training. Allenare questa configurazione e aggiungere il risultato a `loopify/probe_calibration.json` rende il verdetto affidabile in questa zona.
+The untrained gap (Δln ppl 0.77) is well below the calibration points (4.27 and up): a very good sign, but no numeric estimate after training. Training this configuration and adding the result to `loopwise/probe_calibration.json` makes the verdict reliable in this range.
 
-Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.
+An estimate, not a guarantee: most reliable for rejecting bad candidates.
 
-## Candidati valutati (loopify senza training)
+## Candidates evaluated (loopwise, untrained)
 
-| P | C | K×T | risparmio param | ppl senza training | proxy ΔNLL | dispersione pesi | sim. funzionale | tempo vs orig. | ppl ratio stimato | verdetto |
+| P | C | K×T | param saving | untrained ppl | proxy ΔNLL | weight dispersion | functional sim. | time vs orig. | est. ppl ratio | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 8 | 10 | 2×3 | 12% | 34.6 | 0.47 | 0.67 | -0.00 | 1.11 | - | promettente (sotto la calibrazione) |
-| 9 | 9 | 2×3 | 12% | 38.0 | 0.47 | 0.67 | -0.00 | 1.12 | - | promettente (sotto la calibrazione) |
-| 10 | 10 | 1×4 | 9% | 23.6 | 0.32 | 0.75 | -0.11 | 1.16 | - | promettente (sotto la calibrazione) |
-| 9 | 11 | 1×4 | 9% | 25.8 | 0.33 | 0.75 | -0.12 | 1.14 | - | promettente (sotto la calibrazione) |
-| 8 | 10 | 3×2 | 9% | 30.5 | 0.36 | 0.50 | -0.10 | 1.16 | - | promettente (sotto la calibrazione) |
-| 9 | 9 | 3×2 | 9% | 32.3 | 0.35 | 0.50 | -0.03 | 1.07 | - | promettente (sotto la calibrazione) |
-| 4 | 4 | 8×2 | 24% | 1140.6 | 1.64 | 0.50 | 0.02 | 1.11 | 1.49 | da provare |
-| 4 | 4 | 4×4 | 36% | 2095.4 | 2.48 | 0.75 | 0.03 | 1.16 | 2.05 | non conviene |
+| 8 | 10 | 2×3 | 12% | 34.6 | 0.47 | 0.67 | -0.00 | 1.11 | - | promising (below calibration) |
+| 9 | 9 | 2×3 | 12% | 38.0 | 0.47 | 0.67 | -0.00 | 1.12 | - | promising (below calibration) |
+| 10 | 10 | 1×4 | 9% | 23.6 | 0.32 | 0.75 | -0.11 | 1.16 | - | promising (below calibration) |
+| 9 | 11 | 1×4 | 9% | 25.8 | 0.33 | 0.75 | -0.12 | 1.14 | - | promising (below calibration) |
+| 8 | 10 | 3×2 | 9% | 30.5 | 0.36 | 0.50 | -0.10 | 1.16 | - | promising (below calibration) |
+| 9 | 9 | 3×2 | 9% | 32.3 | 0.35 | 0.50 | -0.03 | 1.07 | - | promising (below calibration) |
+| 4 | 4 | 8×2 | 24% | 1140.6 | 1.64 | 0.50 | 0.02 | 1.11 | 1.49 | worth trying |
+| 4 | 4 | 4×4 | 36% | 2095.4 | 2.48 | 0.75 | 0.03 | 1.16 | 2.05 | not worth it |
 
 ## Layer
 
-| layer | dist. angolare in→out | update relativo | ΔNLL skip | ΔNLL ripetuto | cos update con il successivo |
+| layer | angular dist. in→out | relative update | ΔNLL skip | ΔNLL repeat | update cos with next |
 |---|---|---|---|---|---|
 | 0 | 0.489 | 12.209 | 7.815 | 0.483 | 0.20 |
 | 1 | 0.205 | 0.943 | 3.261 | 0.306 | 0.05 |
@@ -51,4 +51,4 @@ Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.
 | 22 | 0.119 | 0.406 | 0.488 | 0.179 | -0.00 |
 | 23 | 0.272 | 0.879 | 1.067 | 1.792 | nan |
 
-16384 token di calibrazione, 86 s.
+16384 calibration tokens, 86 s.

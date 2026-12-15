@@ -389,6 +389,3 @@ def _apply_lora(core: list[nn.Module], cfg: LoopConfig, state: LoopState,
                     wrapped.init_iteration_from_delta(t, w_ref - w_core)
             set_by_path(layer, name, wrapped)
 
-
-# Name used before the library was renamed to loopwise (v0.1.0); kept so existing code keeps working.
-loopify = to_looped

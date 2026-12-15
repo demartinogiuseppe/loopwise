@@ -36,7 +36,7 @@ eval = ["datasets", "lm-eval"]
 dev = ["pytest", "peft"]
 
 [tool.setuptools.packages.find]
-include = ["loopwise*", "loopify"]
+include = ["loopwise*"]
 
 [tool.setuptools.package-data]
 loopwise = ["*.json"]

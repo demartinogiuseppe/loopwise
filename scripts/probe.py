@@ -7,8 +7,8 @@
 Measures layer redundancy (angular distance, update similarity, weight dispersion),
 tolerance to skipping/repeating each layer with frozen weights, ranks every partition
 (prelude, coda, core K x T iterations), loopifies the best ones without training and
-reports perplexity, parameter saving, cost and a verdict (conviene / da provare /
-non conviene) from the calibration points in loopwise/probe_calibration.json.
+reports perplexity, parameter saving, cost and a verdict (worth it / worth trying /
+not worth it) from the calibration points in loopwise/probe_calibration.json.
 Writes probe.json and probe.md in --out.
 """
 from __future__ import annotations
