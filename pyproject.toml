@@ -11,7 +11,8 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Giuseppe De Martino" }]
 requires-python = ">=3.10"
-dependencies = ["torch>=2.2", "transformers>=5.0", "safetensors", "huggingface_hub"]
+# lower bounds: torch.load weights_only by default (2.6), transformers without known loading RCEs (5.10)
+dependencies = ["torch>=2.6", "transformers>=5.10", "safetensors>=0.4", "huggingface_hub"]
 keywords = ["looped transformer", "recurrent depth", "llm", "transformers", "lora", "parameter sharing"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -31,8 +32,8 @@ Repository = "https://github.com/demartinogiuseppe/loopwise"
 Issues = "https://github.com/demartinogiuseppe/loopwise/issues"
 
 [project.optional-dependencies]
-train = ["accelerate", "datasets"]
-eval = ["datasets", "lm-eval"]
+train = ["accelerate", "datasets>=5.0.1"]
+eval = ["datasets>=5.0.1", "lm-eval"]
 dev = ["pytest", "peft"]
 
 [tool.setuptools.packages.find]

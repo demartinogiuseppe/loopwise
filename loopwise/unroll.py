@@ -171,6 +171,7 @@ def _unrolled_config(looped: Any, plan: list[tuple[str, int, int]]) -> Any:
     if not orig:
         raise ValueError("the loop config has no original_config: cannot rebuild the base config")
     model_type = orig.pop("model_type")
+    orig.pop("auto_map", None)  # the exported model must load without custom code
     n_orig = cfg.original_num_layers
     probe_cfg = AutoConfig.for_model(model_type, **copy.deepcopy(orig))
     layers_key = getattr(probe_cfg, "attribute_map", {}).get("num_hidden_layers", "num_hidden_layers")

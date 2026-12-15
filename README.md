@@ -63,7 +63,7 @@ python scripts/probe.py --smoke      # tiny random model on CPU, no download: ch
 pytest                               # optional, about 15 s on CPU
 ```
 
-Python ≥ 3.10, `torch`, `transformers >= 5` (developed and tested with 5.27), `safetensors`, `huggingface_hub`.
+Python ≥ 3.10, `torch >= 2.6`, `transformers >= 5.10` (developed and tested with 5.27), `safetensors`, `huggingface_hub`.
 The scripts download models and WikiText from the Hugging Face Hub; gated models (Llama) need `HF_TOKEN`.
 
 **GPU:** on Windows (and wherever PyPI only has CPU wheels) `pip` installs a CPU-only `torch` and everything runs
@@ -361,6 +361,15 @@ evaluation as a background "Save & Run All" job on a free T4, everything written
 Training stops on its own before Kaggle's 12-hour limit and the job always ends normally, so the output is kept;
 to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
 resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hours including evaluation).
+
+## Security
+
+Adapters and full looped models are stored as `safetensors` (tensors only, no code). Loading one from someone
+else does not run code: names read from its config files are checked, custom-code entries (`auto_map`) are ignored,
+and training checkpoints (`ckpt.pt`) are opened with `torch.load(weights_only=True)`. The base model named in an
+adapter's `loop_config.json` is downloaded from the Hub, so check which model it is before loading an adapter from
+an unknown source, and never pass `trust_remote_code=True` for one. To report a vulnerability, see
+[SECURITY.md](https://github.com/demartinogiuseppe/loopwise/blob/main/SECURITY.md).
 
 ## License
 

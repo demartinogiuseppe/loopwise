@@ -60,7 +60,7 @@ python scripts/probe.py --smoke      # modello random minuscolo su CPU, nessun d
 pytest                               # facoltativo, circa 15 s su CPU
 ```
 
-Requisiti: Python ≥ 3.10, `torch`, `transformers >= 5` (sviluppato e testato con 5.27), `safetensors`,
+Requisiti: Python ≥ 3.10, `torch >= 2.6`, `transformers >= 5.10` (sviluppato e testato con 5.27), `safetensors`,
 `huggingface_hub`. Gli script scaricano modelli e WikiText dall'Hugging Face Hub; i modelli gated (Llama) richiedono
 `HF_TOKEN`.
 
@@ -320,6 +320,16 @@ scripts/  uptrain.py  evaluate.py  probe.py  unroll.py  sweep_init.py
 tests/    suite pytest (CPU, modelli tiny random)
 results/  run misurati e report del probe
 ```
+
+## Sicurezza
+
+Adattatori e modelli loop completi sono salvati in `safetensors` (solo tensori, nessun codice). Caricarne uno
+ricevuto da altri non esegue codice: i nomi letti dai suoi file di configurazione vengono controllati, le voci di
+codice personalizzato (`auto_map`) sono ignorate e i checkpoint di training (`ckpt.pt`) si aprono con
+`torch.load(weights_only=True)`. Il modello base indicato nel `loop_config.json` di un adattatore viene scaricato
+dall'Hub: controlla quale modello è prima di caricare un adattatore di provenienza sconosciuta, e non passare mai
+`trust_remote_code=True` in quel caso. Per segnalare una vulnerabilità vedi
+[SECURITY.md](https://github.com/demartinogiuseppe/loopwise/blob/main/SECURITY.md).
 
 ## Licenza
 

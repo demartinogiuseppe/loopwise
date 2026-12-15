@@ -38,7 +38,7 @@ def test_resume_matches_uninterrupted(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "uptrain_step", crashing_step)
     with pytest.raises(KeyboardInterrupt):
         _run(mod, monkeypatch, tmp_path / "b")
-    assert torch.load(str(tmp_path / "b" / "ckpt.pt"), weights_only=False)["step"] == 3
+    assert torch.load(str(tmp_path / "b" / "ckpt.pt"), weights_only=True)["step"] == 3
 
     monkeypatch.setattr(mod, "uptrain_step", real_step)
     _run(mod, monkeypatch, tmp_path / "b", "--resume")
