@@ -2,3 +2,4 @@ include README.it.md
 include tests/conftest.py
 graft scripts
 global-exclude __pycache__ *.py[cod]
+include SECURITY.md

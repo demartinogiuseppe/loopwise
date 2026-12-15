@@ -234,10 +234,11 @@ class LoopedModel(nn.Module):
                 with open(os.path.join(directory, BASE_CONFIG_NAME)) as f:
                     base_cfg_dict = json.load(f)
                 model_type = base_cfg_dict.pop("model_type")
+                base_cfg_dict.pop("auto_map", None)  # never follow custom code named by a saved file
                 saved_dtype = cfg.extra.get("dtype") or base_cfg_dict.get("dtype")
                 if torch_dtype is None and isinstance(saved_dtype, str):
-                    torch_dtype = getattr(torch, saved_dtype)
-                attn = kwargs.pop("attn_implementation", cfg.extra.get("attn_implementation"))
+                    torch_dtype = _saved_dtype(saved_dtype)
+                attn = kwargs.pop("attn_implementation", None) or _saved_attn(cfg.extra.get("attn_implementation"))
                 base_cfg = AutoConfig.for_model(model_type, **base_cfg_dict)
                 base_model = AutoModelForCausalLM.from_config(base_cfg, dtype=torch_dtype, attn_implementation=attn)
             # weights are overwritten; skip expensive / data-dependent init
@@ -280,6 +281,23 @@ def _resolve_directory(directory: str | os.PathLike[str], revision: str | None =
         revision=revision,
         allow_patterns=[CONFIG_NAME, BASE_CONFIG_NAME, ADAPTER_NAME, WEIGHTS_NAME],
     )
+
+
+# values read from a saved loop_config.json, which may come from someone else: accept only plain names
+_SAFE_ATTN = {"eager", "sdpa", "flash_attention_2", "flash_attention_3", "flex_attention"}
+
+
+def _saved_dtype(name: str) -> torch.dtype:
+    dtype = getattr(torch, name, None)
+    if not isinstance(dtype, torch.dtype):
+        raise ValueError(f"loop_config.json: invalid dtype {name!r}")
+    return dtype
+
+
+def _saved_attn(name: Any) -> str | None:
+    """Saved attention implementation, or None (transformers' default) for anything that is not a
+    built-in name, e.g. a Hub kernel repository: those must be requested explicitly by the caller."""
+    return name if name in _SAFE_ATTN else None
 
 
 def _restore_lora_init(looped: "LoopedModel", cfg: LoopConfig) -> None:

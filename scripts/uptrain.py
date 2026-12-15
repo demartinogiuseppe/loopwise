@@ -235,7 +235,9 @@ def save_checkpoint(path, raw, opt, sched, acc, step) -> None:
 
 
 def load_checkpoint(path, raw, opt, sched, acc) -> int:
-    state = torch.load(path, map_location="cpu", weights_only=False)
+    # weights_only=True: a ckpt.pt is a pickle, and a full unpickle could run code hidden in a file
+    # received from someone else. Our checkpoints hold only tensors, numbers, tuples and dicts.
+    state = torch.load(path, map_location="cpu", weights_only=True)
     _, unexpected = raw.load_state_dict(state["params"], strict=False)
     if unexpected:
         raise RuntimeError(f"checkpoint: unexpected keys {unexpected[:5]}")
