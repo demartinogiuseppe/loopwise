@@ -93,7 +93,7 @@ What this means, honestly:
 - The 1.5B run (P4C4 K10×2) cut much deeper (−27%) and lost much more (×1.76): it was not chosen with the probe.
 - The probe predicted ×1.08 for the 3B P14C12 K2×5 run before training; the measured ×1.19 showed that a fit on the
   untrained gap alone underestimates the loss when a large share of the parameters is removed. The calibration now
-  also uses the fraction of parameters removed (see below); fitted without the 3B point it predicts ×1.17 for it.
+  also uses the fraction of parameters removed (see below); fitted without the 3B point it predicts ×1.19 for it.
 - Adaptive halting (`kl`, threshold 5e-2) gives almost the same perplexity with slightly fewer mean iterations
   (Qwen P8C10: 17.65 at 2.95 mean iterations) but does not make decoding faster on this GPU.
 - Perplexity is in-domain (trained and evaluated on Wikipedia text). Downstream benchmarks (`lm-eval`) have not
@@ -105,22 +105,27 @@ probe reports are written in Italian).
 ### Probe calibration
 
 The probe predicts the post-training perplexity ratio with a linear fit, in ln ppl, over real training runs
-([`loopwise/probe_calibration.json`](loopwise/probe_calibration.json), 7 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
-1 Qwen2.5-3B):
+([`loopwise/probe_calibration.json`](loopwise/probe_calibration.json), 8 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
+1 Qwen2.5-1.5B, 1 Qwen2.5-3B):
 
 `ln(ppl_trained / ppl_orig) ≈ a + b · ln(ppl_untrained / ppl_orig) + c · fraction of parameters removed`
 
-Currently a = −0.120, b = 0.069, c = 1.198. The untrained gap says how broken the loop is before training; the
+Currently a = −0.133, b = 0.069, c = 1.291. The untrained gap says how broken the loop is before training; the
 second term is the capacity that uptraining does not give back. With the untrained gap only (the previous fit) the
 3B run was predicted at ×1.08 and measured at ×1.19: its loop worked well untrained (small gap) but removed 20% of
-the parameters. With both terms, a fit that leaves the 3B point out predicts ×1.17 for it.
+the parameters.
+
+Each point predicted by a fit on the other seven (leave-one-out), new fit vs untrained-gap-only fit, as
+predicted/measured ratio: Qwen 3B 0.99 vs 0.91, Qwen 1.5B 0.94 vs 0.91, Llama 1B 0.88 vs 1.03, the five Qwen 0.5B
+points 0.91–1.19 vs 0.86–1.25. Overall leave-one-out error ±0.09 in ln ppl (about ±10% on the ratio) vs ±0.11; the
+probe report shows this range next to each prediction. Better on the two larger models, worse on Llama.
 
 Predictions made *before* each run vs measured, with the fit available at the time: Llama P6C7 ×1.13 vs ×1.147,
-Qwen P5C9 ×1.286 vs ×1.30, Qwen P7C9 ×1.155 vs ×1.156, Qwen 3B P14C12 ×1.08 vs ×1.19. Leave-one-out error of the
-current fit: ±0.11 in ln ppl (about ±12% on the ratio); the probe report shows this range next to each
-prediction. With 7 points, 3 parameters and only one model above 1B this is still provisional: good for ranking
-and rejecting candidates, not a guarantee for other families, larger models or different training recipes. Add a
-point (with `param_saving` from `probe.json`) after every real training run.
+Qwen P5C9 ×1.286 vs ×1.30, Qwen P7C9 ×1.155 vs ×1.156, Qwen 3B P14C12 ×1.08 vs ×1.19 (the 1.5B run was not chosen
+with the probe; probed afterwards, the old fit gave ×1.60 for a measured ×1.76). With 8 points, 3 coefficients and
+two models above 1B, all of one recipe family, this is still provisional: good for ranking and rejecting
+candidates, not a guarantee for other families, larger models or different training recipes. Add a point (with
+`param_saving` from `probe.json`) after every real training run.
 
 ## What has been verified
 

@@ -116,7 +116,7 @@ pena e quali layer conviene usare:
 - **verdetto** `conviene / da provare / non conviene`: il gap di perplexity senza training viene trasformato in un gap
   previsto dopo il training con un fit lineare (in ln ppl) sui punti di `loopwise/probe_calibration.json` (training
   reali), che usa anche la frazione di parametri tolti: la capacità tolta l'uptraining non la restituisce tutta. Il
-  report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±12%). Aggiungi un
+  report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±10%). Aggiungi un
   punto dopo ogni run (con `param_saving` da `probe.json`) per renderlo più affidabile. È una stima: scarta bene i cattivi candidati, non
   garantisce i buoni.
 
@@ -179,7 +179,7 @@ piccoli il loop risparmia l'8–21% dei parametri con un aumento di perplexity d
 +19% di perplexity (12,47 contro 10,44 a 5 iterazioni) e, con una sola iterazione, è anche più veloce
 dell'originale (×1,27 di perplexity). Il probe aveva previsto ×1,08 per il 3B: il fit sul solo gap senza training sottostimava la perdita quando si toglie
 molta parte dei parametri. Ora il fit usa anche la frazione di parametri tolti e, senza il punto del 3B, per il 3B
-prevede ×1,17.
+prevede ×1,19.
 
 Test: `pytest` (231 test, CPU, modelli tiny random di 11 famiglie).
 

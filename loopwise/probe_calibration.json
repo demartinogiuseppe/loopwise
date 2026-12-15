@@ -1,5 +1,5 @@
 {
-  "note": "Points mapping the untrained loop gap (ln ppl_loop - ln ppl_orig, no training, no LoRA) and the fraction of parameters removed (param_saving) to the gap after uptraining. untrained_dlogppl and param_saving must be measured with scripts/probe.py defaults (WikiText-2 test, 16384 tokens, seq 512): pass the trained config with --extra and copy them from probe.json. Add a point after every real training run. Provisional: 7 points, three models (Qwen2.5-0.5B x5, Llama-3.2-1B x1, Qwen2.5-3B x1), all from the same family of recipes (1000-2000 steps of KD).",
+  "note": "Points mapping the untrained loop gap (ln ppl_loop - ln ppl_orig, no training, no LoRA) and the fraction of parameters removed (param_saving) to the gap after uptraining. untrained_dlogppl and param_saving must be measured with scripts/probe.py defaults (WikiText-2 test, 16384 tokens, seq 512): pass the trained config with --extra and copy them from probe.json. Add a point after every real training run. Provisional: 8 points, four models (Qwen2.5-0.5B x5, Llama-3.2-1B x1, Qwen2.5-1.5B x1, Qwen2.5-3B x1), all from the same family of recipes (1000-2000 steps of KD).",
   "points": [
     {
       "model": "Qwen/Qwen2.5-0.5B",
@@ -91,6 +91,19 @@
       "trained_dlogppl": 0.178,
       "param_saving": 0.1998,
       "source": "probe 2026-12-13 (results/probe_qwen3b_aggr, predicted x1.08 with the untrained-gap-only fit); trained 2026-12-14 on Kaggle T4: results/qwen3b_p14c12_kaggle (iters 5)"
+    },
+    {
+      "model": "Qwen/Qwen2.5-1.5B",
+      "config": "P4 C4 average K10x2",
+      "recipe": "KD + hidden-kd trajectory 1000 steps, LoRA r64 svd, batch 2 x accum 16, fp16 (Colab notebook, not chosen with the probe)",
+      "untrained_ppl": 486.56,
+      "orig_ppl_probe": 11.25,
+      "trained_ppl": 21.22,
+      "orig_ppl": 12.05,
+      "untrained_dlogppl": 3.767,
+      "trained_dlogppl": 0.566,
+      "param_saving": 0.3032,
+      "source": "probe RTX 2070 SUPER fp16 2026-12-15 (--extra 4:4:10:2, main 96f6390, report on the PC only; predicted x1.60 with the untrained-gap-only fit); trained 2026-12-13 on Colab T4 (iters 2)"
     }
   ]
 }
