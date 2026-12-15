@@ -347,14 +347,14 @@ def verdict(best: dict[str, Any], fit: tuple[float, ...] | None, cfg: ProbeConfi
     x = best["untrained_dlogppl"]
     none = {"predicted_trained_ppl_ratio": None, "predicted_range": None, "fit": fit}
     if fit is None:
-        return {**none, "label": "indeterminato (nessuna calibrazione)"}
+        return {**none, "label": "undetermined (no calibration)"}
     if x_range is not None and x < x_range[0] - EXTRAPOLATION_MARGIN:
-        return {**none, "label": "promettente (sotto la calibrazione)"}
+        return {**none, "label": "promising (below calibration)"}
     y = predict_dlogppl(fit, x, best.get("param_saving"))
     pred = math.exp(y)
     rng = (math.exp(max(y - error, 0.0)), math.exp(y + error)) if error else None
-    label = ("conviene" if pred <= cfg.good_ratio else
-             "da provare" if pred <= cfg.maybe_ratio else "non conviene")
+    label = ("worth it" if pred <= cfg.good_ratio else
+             "worth trying" if pred <= cfg.maybe_ratio else "not worth it")
     return {"label": label, "predicted_trained_ppl_ratio": pred, "predicted_range": rng, "fit": fit}
 
 
@@ -431,9 +431,9 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
         c["predicted_range"] = v["predicted_range"]
         c["verdict"] = v["label"]
     # best = most parameters saved among the best verdict class, ties broken by untrained gap
-    order = {"conviene": 0, "promettente (sotto la calibrazione)": 1, "da provare": 2,
-             "indeterminato (nessuna calibrazione)": 3, "non conviene": 4}
-    chosen.sort(key=lambda c: (order[c["verdict"]], -c["param_saving"] if c["verdict"] != "non conviene" else 0,
+    order = {"worth it": 0, "promising (below calibration)": 1, "worth trying": 2,
+             "undetermined (no calibration)": 3, "not worth it": 4}
+    chosen.sort(key=lambda c: (order[c["verdict"]], -c["param_saving"] if c["verdict"] != "not worth it" else 0,
                                c["untrained_dlogppl"]))
     best = chosen[0] if chosen else None
 
@@ -454,7 +454,7 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
                    "adjacent_update_cosine": [stats["update_cosine"][i][i + 1] for i in range(N - 1)]},
         "update_cosine": stats["update_cosine"],
         "candidates": chosen, "best": best, "best_span": span_redundancy,
-        "verdict": best["verdict"] if best else "nessun candidato",
+        "verdict": best["verdict"] if best else "no candidate",
     }
 
 
@@ -464,27 +464,27 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
     out = [f"# Loop probe{': ' + model_name if model_name else ''}", ""]
     if b:
         pr = b["predicted_trained_ppl_ratio"]
-        out += [f"**Verdetto: {res['verdict'].upper()}**", "",
-                f"Configurazione consigliata: prelude {b['prelude']}, coda {b['coda']}, core {b['core_layers']} "
-                f"layer × {b['iters']} iterazioni (layer {b['prelude']}–{b['prelude'] + b['core_layers'] * b['iters'] - 1}"
-                f" in loop), {100 * b['param_saving']:.0f}% di parametri in meno.",
-                f"Perplexity originale {res['base_ppl']:.2f}, loop senza training {b['untrained_ppl']:.1f}"
-                + (f", dopo il training stimata ≈ {res['base_ppl'] * pr:.1f} (×{pr:.2f})." if pr else ".")]
+        out += [f"**Verdict: {res['verdict'].upper()}**", "",
+                f"Recommended configuration: prelude {b['prelude']}, coda {b['coda']}, core {b['core_layers']} "
+                f"layers × {b['iters']} iterations (layers {b['prelude']}–{b['prelude'] + b['core_layers'] * b['iters'] - 1}"
+                f" looped), {100 * b['param_saving']:.0f}% fewer parameters.",
+                f"Original perplexity {res['base_ppl']:.2f}, untrained loop {b['untrained_ppl']:.1f}"
+                + (f", estimated after training ≈ {res['base_ppl'] * pr:.1f} (×{pr:.2f})." if pr else ".")]
         rg = b.get("predicted_range")
         if rg:
-            out += [f"Intervallo indicativo ×{rg[0]:.2f}–×{rg[1]:.2f} (errore leave-one-out della calibrazione, "
-                    f"{res.get('calibration_points', '?')} training reali)."]
+            out += [f"Indicative range ×{rg[0]:.2f}–×{rg[1]:.2f} (leave-one-out error of the calibration, "
+                    f"{res.get('calibration_points', '?')} real training runs)."]
         out += [""]
-        if b["verdict"].startswith("promettente"):
+        if b["verdict"].startswith("promising"):
             lo = res["calibration_range"][0]
-            out += [f"Il gap senza training (Δln ppl {b['untrained_dlogppl']:.2f}) è molto sotto i punti di calibrazione "
-                    f"(da {lo:.2f} in su): ottimo segnale, ma nessuna stima numerica dopo il training. Allenare questa "
-                    "configurazione e aggiungere il risultato a `loopwise/probe_calibration.json` rende il verdetto "
-                    "affidabile in questa zona.", ""]
-    out += ["Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.", "",
-            "## Candidati valutati (loopwise senza training)", "",
-            "| P | C | K×T | risparmio param | ppl senza training | proxy ΔNLL | dispersione pesi | sim. funzionale "
-            "| tempo vs orig. | ppl ratio stimato | verdetto |",
+            out += [f"The untrained gap (Δln ppl {b['untrained_dlogppl']:.2f}) is well below the calibration points "
+                    f"({lo:.2f} and up): a very good sign, but no numeric estimate after training. Training this "
+                    "configuration and adding the result to `loopwise/probe_calibration.json` makes the verdict "
+                    "reliable in this range.", ""]
+    out += ["An estimate, not a guarantee: most reliable for rejecting bad candidates.", "",
+            "## Candidates evaluated (loopwise, untrained)", "",
+            "| P | C | K×T | param saving | untrained ppl | proxy ΔNLL | weight dispersion | functional sim. "
+            "| time vs orig. | est. ppl ratio | verdict |",
             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in res["candidates"]:
         pr = c["predicted_trained_ppl_ratio"]
@@ -492,11 +492,11 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
                    f"| {c['untrained_ppl']:.1f} | {c['proxy_dnll']:.2f} | {c['mean_dispersion']:.2f} "
                    f"| {c['functional_similarity']:.2f} | {c['measured_time_ratio']:.2f} "
                    f"| {'%.2f' % pr if pr else '-'} | {c['verdict']} |")
-    out += ["", "## Layer", "", "| layer | dist. angolare in→out | update relativo | ΔNLL skip | ΔNLL ripetuto "
-            "| cos update con il successivo |", "|---|---|---|---|---|---|"]
+    out += ["", "## Layer", "", "| layer | angular dist. in→out | relative update | ΔNLL skip | ΔNLL repeat "
+            "| update cos with next |", "|---|---|---|---|---|---|"]
     for i in range(res["num_layers"]):
         adj = L["adjacent_update_cosine"][i] if i < res["num_layers"] - 1 else float("nan")
         out.append(f"| {i} | {L['angular_distance'][i]:.3f} | {L['relative_update'][i]:.3f} | {L['skip_dnll'][i]:.3f} "
                    f"| {L['repeat_dnll'][i]:.3f} | {adj:.2f} |")
-    out += ["", f"{res['eval_tokens']} token di calibrazione, {res['seconds']:.0f} s."]
+    out += ["", f"{res['eval_tokens']} calibration tokens, {res['seconds']:.0f} s."]
     return "\n".join(out) + "\n"

@@ -164,7 +164,7 @@ pena e quali layer conviene usare:
 - **candidati**: tutte le partizioni prelude P / coda C / core K × T (a profondità costante, K·T = M) ordinate con un
   proxy economico (Σ ΔNLL_skip × dispersione); le migliori per ogni T vengono davvero loopificate (senza training) e
   ne misura perplexity, parametri risparmiati, tempo e costo KV cache;
-- **verdetto** `conviene / da provare / non conviene`: il gap di perplexity senza training viene trasformato in un gap
+- **verdetto** `worth it / worth trying / not worth it` (conviene / da provare / non conviene; il report del probe è in inglese): il gap di perplexity senza training viene trasformato in un gap
   previsto dopo il training con un fit lineare (in ln ppl) sui punti di `loopwise/probe_calibration.json` (training
   reali), che usa anche la frazione di parametri tolti: la capacità tolta l'uptraining non la restituisce tutta. Il
   report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±10%). Aggiungi un
@@ -177,7 +177,7 @@ python scripts/probe.py --smoke   # modello random minuscolo, CPU, nessun downlo
 ```
 
 Se il gap senza training è molto sotto il punto di calibrazione più piccolo, il verdetto è
-`promettente (sotto la calibrazione)` e non viene data una stima numerica. Il risparmio di parametri del probe conta
+`promising (below calibration)` (promettente) e non viene data una stima numerica. Il risparmio di parametri del probe conta
 solo gli strati tolti, non i parametri LoRA e di injection aggiunti per il training: per Qwen P8C10 il probe dice
 12%, la tabella dei risultati −10% con LoRA r=64. L'avviso "Token indices sequence length is longer..." durante
 la tokenizzazione di WikiText è innocuo. Anche gli altri script hanno un
@@ -241,7 +241,7 @@ dell'originale (×1,27 di perplexity). Il run sull'1.5B (P4C4 K10×2, non scelto
 molta parte dei parametri. Ora il fit usa anche la frazione di parametri tolti e, senza il punto del 3B, per il 3B
 prevede ×1,19.
 
-Test: `pytest` (231 test, CPU, modelli tiny random di 11 famiglie).
+Test: `pytest` (230 test, CPU, modelli tiny random di 11 famiglie).
 
 ## Limiti noti
 
@@ -314,12 +314,12 @@ Ridondanza degli strati e scelta del loop senza training:
 
 ## Nome precedente: loopify
 
-Durante lo sviluppo, prima della prima versione pubblica, la libreria si chiamava `loopify`. Il nome *loopwise* dice a cosa serve: loop con giudizio,
-prima misuri con il probe se mettere in loop un modello conviene, poi lo converti. Il codice esistente continua a
-funzionare: `import loopify` è un alias di `loopwise` (stampa un `FutureWarning`) e `loopwise.loopify` è il vecchio
-nome di `loopwise.to_looped`. Adattatori, modelli completi e checkpoint di training salvati non contengono il nome
-del pacchetto e si caricano senza modifiche. L'export srotolato ora scrive `loopwise_unroll.json` (gli export
-vecchi hanno `loopify_unroll.json`, che è solo un report).
+Durante lo sviluppo, prima della prima versione pubblica, la libreria si chiamava `loopify`. Il nome *loopwise* dice
+a cosa serve: loop con giudizio, prima misuri con il probe se mettere in loop un modello conviene, poi lo converti.
+Adattatori, modelli completi e checkpoint di training salvati non contengono il nome del pacchetto, quindi i file
+creati con il vecchio nome si caricano senza modifiche; il codice deve importare `loopwise` (`to_looped` sostituisce
+la vecchia funzione `loopify()`). Gli export srotolati vecchi contengono il report `loopify_unroll.json` al posto di
+`loopwise_unroll.json`.
 
 ## Struttura
 

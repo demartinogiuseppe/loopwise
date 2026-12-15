@@ -107,16 +107,16 @@ def test_probe_end_to_end():
     assert {(c["prelude"], c["coda"], c["core_layers"], c["iters"]) for c in res["candidates"]} >= {(1, 1, 2, 2)}
     for c in res["candidates"]:
         assert c["params"] < sum(p.numel() for p in m.parameters())
-        assert c["verdict"] in ("conviene", "da provare", "non conviene", "promettente (sotto la calibrazione)")
-    assert "Verdetto" in report_markdown(res)
+        assert c["verdict"] in ("worth it", "worth trying", "not worth it", "promising (below calibration)")
+    assert "Verdict" in report_markdown(res)
 
 
 def test_verdict_below_calibration_is_not_a_number():
     from loopwise.probe import verdict
     v = verdict({"untrained_dlogppl": 0.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))
-    assert v["label"].startswith("promettente") and v["predicted_trained_ppl_ratio"] is None
+    assert v["label"].startswith("promising") and v["predicted_trained_ppl_ratio"] is None
     v = verdict({"untrained_dlogppl": 4.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))
-    assert v["label"] in ("conviene", "da provare") and v["predicted_trained_ppl_ratio"] is not None
+    assert v["label"] in ("worth it", "worth trying") and v["predicted_trained_ppl_ratio"] is not None
     assert v["predicted_range"] is None
     v = verdict({"untrained_dlogppl": 4.5, "param_saving": 0.2}, (-0.1, 0.07, 1.2), ProbeConfig(), (0.7, 4.9), 0.1)
     lo, hi = v["predicted_range"]

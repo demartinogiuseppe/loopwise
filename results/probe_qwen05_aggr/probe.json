@@ -842,7 +842,7 @@
       "params": 376340224,
       "measured_time_ratio": 1.1648206082249322,
       "predicted_trained_ppl_ratio": 1.2857775891920593,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 6,
@@ -861,7 +861,7 @@
       "params": 376340224,
       "measured_time_ratio": 1.1755102304864,
       "predicted_trained_ppl_ratio": 1.2941457575407793,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 7,
@@ -880,7 +880,7 @@
       "params": 406164992,
       "measured_time_ratio": 1.1140958573238,
       "predicted_trained_ppl_ratio": 1.1554184302149688,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 8,
@@ -899,7 +899,7 @@
       "params": 406164992,
       "measured_time_ratio": 1.1130486708925866,
       "predicted_trained_ppl_ratio": 1.1687789582250487,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 6,
@@ -918,7 +918,7 @@
       "params": 406164992,
       "measured_time_ratio": 1.1351260398669196,
       "predicted_trained_ppl_ratio": 1.1868944377276027,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 6,
@@ -937,7 +937,7 @@
       "params": 406164992,
       "measured_time_ratio": 1.1108317956088976,
       "predicted_trained_ppl_ratio": 1.1924432868697246,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 7,
@@ -956,7 +956,7 @@
       "params": 406164992,
       "measured_time_ratio": 1.0904087054304854,
       "predicted_trained_ppl_ratio": 1.1991034342741507,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 5,
@@ -975,7 +975,7 @@
       "params": 406164992,
       "measured_time_ratio": 1.1170350756634646,
       "predicted_trained_ppl_ratio": 1.2462680280851979,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 6,
@@ -994,7 +994,7 @@
       "params": 421077376,
       "measured_time_ratio": 1.077257695463449,
       "predicted_trained_ppl_ratio": 1.2201548596796328,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 5,
@@ -1013,7 +1013,7 @@
       "params": 421077376,
       "measured_time_ratio": 1.0500016333153475,
       "predicted_trained_ppl_ratio": 1.2282845339731732,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 4,
@@ -1032,7 +1032,7 @@
       "params": 421077376,
       "measured_time_ratio": 1.0841418508217426,
       "predicted_trained_ppl_ratio": 1.298198333440984,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 8,
@@ -1051,7 +1051,7 @@
       "params": 435989760,
       "measured_time_ratio": 1.0994221537169593,
       "predicted_trained_ppl_ratio": 1.1377375714256044,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 4,
@@ -1070,7 +1070,7 @@
       "params": 361427840,
       "measured_time_ratio": 1.1418722740054548,
       "predicted_trained_ppl_ratio": 1.4371285196897519,
-      "verdict": "da provare"
+      "verdict": "worth trying"
     },
     {
       "prelude": 4,
@@ -1089,7 +1089,7 @@
       "params": 376340224,
       "measured_time_ratio": 1.1633236824132462,
       "predicted_trained_ppl_ratio": 1.3345999454443336,
-      "verdict": "da provare"
+      "verdict": "worth trying"
     }
   ],
   "best": {
@@ -1109,14 +1109,14 @@
     "params": 376340224,
     "measured_time_ratio": 1.1648206082249322,
     "predicted_trained_ppl_ratio": 1.2857775891920593,
-    "verdict": "conviene"
+    "verdict": "worth it"
   },
   "best_span": {
     "mean_angular_distance": 0.12433725595474243,
     "mean_repeat_dnll": 0.07139194025685405,
     "mean_skip_dnll": 0.1594813180762961
   },
-  "verdict": "conviene",
+  "verdict": "worth it",
   "model": "Qwen/Qwen2.5-0.5B",
   "device": "cuda",
   "peak_mem_gb": 2.48101806640625

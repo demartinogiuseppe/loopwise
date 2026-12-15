@@ -133,7 +133,7 @@ What this means, honestly:
   been run on the trained models yet.
 
 Raw reports are in [`results/`](https://github.com/demartinogiuseppe/loopwise/tree/main/results) (`results.md` / `results.json` per run, `probe.md` per probe run;
-probe reports are written in Italian). The Qwen2.5-1.5B report stayed on Google Drive and is not in the repository;
+probe reports from before the first release were regenerated in English from their `probe.json`). The Qwen2.5-1.5B report stayed on Google Drive and is not in the repository;
 its numbers are in the table above and in the probe calibration file.
 
 ### Probe calibration
@@ -163,7 +163,7 @@ candidates, not a guarantee for other families, larger models or different train
 
 ## What has been verified
 
-- **Unit tests** (`pytest`, 231 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
+- **Unit tests** (`pytest`, 230 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
   gemma, gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. They cover exact equivalence at 1 iteration, exact
   per-iteration KV cache vs full recompute, `generate()`, sliding window, more iterations at test time, LoRA (SVD
   reconstruction, gradients per iteration, Conv1D, `peft` on top), halting, save/load, distillation, resume,
@@ -228,10 +228,9 @@ accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --cod
 similarity, weight dispersion) and tolerance (NLL increase when a layer is skipped or repeated), ranks all
 prelude/coda/core partitions, really loopifies the best ones (untrained) and turns their perplexity gap into a
 predicted post-training gap with the calibration fit (untrained gap + fraction of parameters removed, with a
-leave-one-out range). Verdict: `conviene` / `da provare` / `non conviene`
-(worth it / worth trying / not worth it); `promettente (sotto la calibrazione)` (promising, below the
-calibrated range) when the untrained gap is well below the smallest calibration point, so no number is predicted.
-The report (`probe.md`) is written in Italian. Its parameter saving counts only the
+leave-one-out range). Verdict: `worth it` / `worth trying` / `not worth it`; `promising (below calibration)`
+when the untrained gap is well below the smallest calibration point, so no number is predicted. The report
+(`probe.md`) parameter saving counts only the
 layers removed, not the LoRA and injection parameters added for training, so it is a little higher than in the
 results table (Qwen P8C10: 12% in the probe, −10% in the table with LoRA r=64). The warning "Token indices sequence
 length is longer than the specified maximum" while tokenising WikiText is harmless.
@@ -347,7 +346,7 @@ results/  measured runs and probe reports
 
 ## Google Colab
 
-`notebooks/loopwise_colab.ipynb` (instructions in Italian) runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
+`notebooks/loopwise_colab.ipynb` runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
 with checkpoints, logs and results on Google Drive (`MyDrive/loopwise/<RUN_NAME>/`). If the session closes, reopen
 the notebook and run all: training resumes from the last checkpoint (`--save-every`/`--resume`) and finished steps
 are skipped. The Colab secret `GITHUB_TOKEN` is needed only to clone a private copy of the repository
@@ -365,11 +364,11 @@ resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hour
 
 ## Former name: loopify
 
-During development, before its first public release, the library was called `loopify`. The name *loopwise* says what it is for: loop with judgement,
-measure with the probe whether looping a model pays off, then convert it. Old code keeps working:
-`import loopify` is an alias of `loopwise` (it prints a `FutureWarning`) and `loopwise.loopify` is the old name of
-`loopwise.to_looped`. Saved adapters, full models and training checkpoints contain no package name and load
-unchanged. Unrolled exports now write `loopwise_unroll.json` (old exports have `loopify_unroll.json`, only a report).
+During development, before its first public release, the library was called `loopify`. The name *loopwise* says
+what it is for: loop with judgement, measure with the probe whether looping a model pays off, then convert it.
+Saved adapters, full models and training checkpoints contain no package name, so files made under the old name load
+unchanged; code has to import `loopwise` (`to_looped` replaces the old `loopify()` function). Old unrolled exports
+contain a `loopify_unroll.json` report instead of `loopwise_unroll.json`.
 
 ## License
 

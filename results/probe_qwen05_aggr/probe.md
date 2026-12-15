@@ -1,34 +1,34 @@
 # Loop probe: Qwen/Qwen2.5-0.5B
 
-**Verdetto: CONVIENE**
+**Verdict: WORTH IT**
 
-Configurazione consigliata: prelude 5, coda 9, core 2 layer × 5 iterazioni (layer 5–14 in loop), 24% di parametri in meno.
-Perplexity originale 15.99, loop senza training 130.1, dopo il training stimata ≈ 20.6 (×1.29).
+Recommended configuration: prelude 5, coda 9, core 2 layers × 5 iterations (layers 5–14 looped), 24% fewer parameters.
+Original perplexity 15.99, untrained loop 130.1, estimated after training ≈ 20.6 (×1.29).
 
-Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.
+An estimate, not a guarantee: most reliable for rejecting bad candidates.
 
-## Candidati valutati (loopify senza training)
+## Candidates evaluated (loopwise, untrained)
 
-| P | C | K×T | risparmio param | ppl senza training | proxy ΔNLL | dispersione pesi | sim. funzionale | tempo vs orig. | ppl ratio stimato | verdetto |
+| P | C | K×T | param saving | untrained ppl | proxy ΔNLL | weight dispersion | functional sim. | time vs orig. | est. ppl ratio | verdict |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 5 | 9 | 2×5 | 24% | 130.1 | 1.27 | 0.80 | -0.00 | 1.16 | 1.29 | conviene |
-| 6 | 8 | 2×5 | 24% | 136.8 | 1.28 | 0.80 | -0.00 | 1.18 | 1.29 | conviene |
-| 7 | 9 | 2×4 | 18% | 56.9 | 0.85 | 0.75 | -0.00 | 1.11 | 1.16 | conviene |
-| 8 | 8 | 2×4 | 18% | 62.2 | 0.86 | 0.75 | -0.00 | 1.11 | 1.17 | conviene |
-| 6 | 10 | 2×4 | 18% | 70.0 | 0.87 | 0.75 | -0.00 | 1.14 | 1.19 | conviene |
-| 6 | 9 | 3×3 | 18% | 72.6 | 0.89 | 0.67 | -0.04 | 1.11 | 1.19 | conviene |
-| 7 | 8 | 3×3 | 18% | 75.8 | 0.93 | 0.67 | -0.04 | 1.09 | 1.20 | conviene |
-| 5 | 10 | 3×3 | 18% | 102.2 | 0.94 | 0.67 | -0.04 | 1.12 | 1.25 | conviene |
-| 6 | 8 | 5×2 | 15% | 86.7 | 0.80 | 0.50 | -0.00 | 1.08 | 1.22 | conviene |
-| 5 | 9 | 5×2 | 15% | 91.3 | 0.79 | 0.50 | -0.01 | 1.05 | 1.23 | conviene |
-| 4 | 10 | 5×2 | 15% | 140.2 | 0.83 | 0.50 | -0.00 | 1.08 | 1.30 | conviene |
-| 8 | 8 | 4×2 | 12% | 50.5 | 0.57 | 0.50 | 0.01 | 1.10 | 1.14 | conviene |
-| 4 | 8 | 3×4 | 27% | 308.1 | 1.57 | 0.75 | -0.02 | 1.14 | 1.44 | da provare |
-| 4 | 10 | 2×5 | 24% | 173.7 | 1.33 | 0.80 | -0.01 | 1.16 | 1.33 | da provare |
+| 5 | 9 | 2×5 | 24% | 130.1 | 1.27 | 0.80 | -0.00 | 1.16 | 1.29 | worth it |
+| 6 | 8 | 2×5 | 24% | 136.8 | 1.28 | 0.80 | -0.00 | 1.18 | 1.29 | worth it |
+| 7 | 9 | 2×4 | 18% | 56.9 | 0.85 | 0.75 | -0.00 | 1.11 | 1.16 | worth it |
+| 8 | 8 | 2×4 | 18% | 62.2 | 0.86 | 0.75 | -0.00 | 1.11 | 1.17 | worth it |
+| 6 | 10 | 2×4 | 18% | 70.0 | 0.87 | 0.75 | -0.00 | 1.14 | 1.19 | worth it |
+| 6 | 9 | 3×3 | 18% | 72.6 | 0.89 | 0.67 | -0.04 | 1.11 | 1.19 | worth it |
+| 7 | 8 | 3×3 | 18% | 75.8 | 0.93 | 0.67 | -0.04 | 1.09 | 1.20 | worth it |
+| 5 | 10 | 3×3 | 18% | 102.2 | 0.94 | 0.67 | -0.04 | 1.12 | 1.25 | worth it |
+| 6 | 8 | 5×2 | 15% | 86.7 | 0.80 | 0.50 | -0.00 | 1.08 | 1.22 | worth it |
+| 5 | 9 | 5×2 | 15% | 91.3 | 0.79 | 0.50 | -0.01 | 1.05 | 1.23 | worth it |
+| 4 | 10 | 5×2 | 15% | 140.2 | 0.83 | 0.50 | -0.00 | 1.08 | 1.30 | worth it |
+| 8 | 8 | 4×2 | 12% | 50.5 | 0.57 | 0.50 | 0.01 | 1.10 | 1.14 | worth it |
+| 4 | 8 | 3×4 | 27% | 308.1 | 1.57 | 0.75 | -0.02 | 1.14 | 1.44 | worth trying |
+| 4 | 10 | 2×5 | 24% | 173.7 | 1.33 | 0.80 | -0.01 | 1.16 | 1.33 | worth trying |
 
 ## Layer
 
-| layer | dist. angolare in→out | update relativo | ΔNLL skip | ΔNLL ripetuto | cos update con il successivo |
+| layer | angular dist. in→out | relative update | ΔNLL skip | ΔNLL repeat | update cos with next |
 |---|---|---|---|---|---|
 | 0 | 0.489 | 12.209 | 7.815 | 0.483 | 0.20 |
 | 1 | 0.205 | 0.943 | 3.261 | 0.306 | 0.05 |
@@ -55,4 +55,4 @@ Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.
 | 22 | 0.119 | 0.406 | 0.488 | 0.179 | -0.00 |
 | 23 | 0.272 | 0.879 | 1.067 | 1.792 | nan |
 
-16384 token di calibrazione, 96 s.
+16384 calibration tokens, 96 s.

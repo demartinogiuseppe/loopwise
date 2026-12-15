@@ -1650,7 +1650,7 @@
       "params": 2169405440,
       "measured_time_ratio": 0.9300905139365875,
       "predicted_trained_ppl_ratio": 1.2575891370137464,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 12,
@@ -1669,7 +1669,7 @@
       "params": 2400636416,
       "measured_time_ratio": 0.9071154600358218,
       "predicted_trained_ppl_ratio": 1.1283619887019127,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 10,
@@ -1688,7 +1688,7 @@
       "params": 2400636416,
       "measured_time_ratio": 0.9267725444147417,
       "predicted_trained_ppl_ratio": 1.261938966521728,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 14,
@@ -1707,7 +1707,7 @@
       "params": 2477713408,
       "measured_time_ratio": 0.9608738103493066,
       "predicted_trained_ppl_ratio": 1.0795616127088128,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 15,
@@ -1726,7 +1726,7 @@
       "params": 2477713408,
       "measured_time_ratio": 1.0263107271860301,
       "predicted_trained_ppl_ratio": 1.080584010390596,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 12,
@@ -1745,7 +1745,7 @@
       "params": 2477713408,
       "measured_time_ratio": 0.9374570497678956,
       "predicted_trained_ppl_ratio": 1.113871347726805,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 15,
@@ -1764,7 +1764,7 @@
       "params": 2631867392,
       "measured_time_ratio": 1.309477973676393,
       "predicted_trained_ppl_ratio": 1.0536075441729564,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 14,
@@ -1783,7 +1783,7 @@
       "params": 2631867392,
       "measured_time_ratio": 0.985314803689257,
       "predicted_trained_ppl_ratio": 1.0664396753240701,
-      "verdict": "conviene"
+      "verdict": "worth it"
     },
     {
       "prelude": 8,
@@ -1802,7 +1802,7 @@
       "params": 2169405440,
       "measured_time_ratio": 0.9177558191807821,
       "predicted_trained_ppl_ratio": 1.5331695499891234,
-      "verdict": "da provare"
+      "verdict": "worth trying"
     },
     {
       "prelude": 6,
@@ -1821,7 +1821,7 @@
       "params": 1861097472,
       "measured_time_ratio": 0.922204394230022,
       "predicted_trained_ppl_ratio": 2.1517032041853486,
-      "verdict": "non conviene"
+      "verdict": "not worth it"
     }
   ],
   "best": {
@@ -1841,14 +1841,14 @@
     "params": 2169405440,
     "measured_time_ratio": 0.9300905139365875,
     "predicted_trained_ppl_ratio": 1.2575891370137464,
-    "verdict": "conviene"
+    "verdict": "worth it"
   },
   "best_span": {
     "mean_angular_distance": 0.11029488360509276,
     "mean_repeat_dnll": 0.06563552648353962,
     "mean_skip_dnll": 0.08338586691541003
   },
-  "verdict": "conviene",
+  "verdict": "worth it",
   "model": "Qwen/Qwen2.5-3B",
   "device": "cuda",
   "peak_mem_gb": 6.705719470977783
