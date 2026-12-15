@@ -312,15 +312,6 @@ Ridondanza degli strati e scelta del loop senza training:
 - Sukthanker e Cameron 2026, *There Is No Free Loop* ([arXiv:2610.42030](https://arxiv.org/abs/2610.42030)):
   valuta anche loro configurazioni di loop non addestrate prima del training, per scegliere dove mettere il loop.
 
-## Nome precedente: loopify
-
-Durante lo sviluppo, prima della prima versione pubblica, la libreria si chiamava `loopify`. Il nome *loopwise* dice
-a cosa serve: loop con giudizio, prima misuri con il probe se mettere in loop un modello conviene, poi lo converti.
-Adattatori, modelli completi e checkpoint di training salvati non contengono il nome del pacchetto, quindi i file
-creati con il vecchio nome si caricano senza modifiche; il codice deve importare `loopwise` (`to_looped` sostituisce
-la vecchia funzione `loopify()`). Gli export srotolati vecchi contengono il report `loopify_unroll.json` al posto di
-`loopwise_unroll.json`.
-
 ## Struttura
 
 ```
