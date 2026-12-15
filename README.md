@@ -73,11 +73,14 @@ build is already there, pip answers "Requirement already satisfied", so name the
 `pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` (tested on an RTX 2070
 SUPER, Windows).
 
-## Pretrained adapter
+## Pretrained adapters
 
-A loop adapter trained for Qwen2.5-0.5B (P8 C10, core 2 layers × 3 iterations, 41 MB) loads on top of the
-original base model. It is on the Hugging Face Hub:
-[gdm32569/loopwise-qwen2.5-0.5b](https://huggingface.co/gdm32569/loopwise-qwen2.5-0.5b).
+Two trained loop adapters are on the Hugging Face Hub. Each one loads on top of its original base model:
+
+| adapter | config | size | license |
+|---|---|---|---|
+| [gdm32569/loopwise-qwen2.5-0.5b](https://huggingface.co/gdm32569/loopwise-qwen2.5-0.5b) | P8 C10 K2×3 | 42 MB | Apache 2.0 |
+| [gdm32569/loopwise-qwen2.5-3b](https://huggingface.co/gdm32569/loopwise-qwen2.5-3b) | P14 C12 K2×5 | 167 MB | Qwen Research License, **non-commercial use only** |
 
 ```python
 from loopwise import LoopedModel
@@ -375,4 +378,5 @@ an unknown source, and never pass `trust_remote_code=True` for one. To report a 
 ## License
 
 Apache License 2.0, see [LICENSE](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE). Trained adapters are derived from their base models and are also
-subject to the base model's license (e.g. Qwen2.5-0.5B: Apache 2.0; Llama 3.2: Llama 3.2 Community License).
+subject to the base model's license (e.g. Qwen2.5-0.5B: Apache 2.0; Qwen2.5-3B: Qwen Research License,
+non-commercial use only; Llama 3.2: Llama 3.2 Community License).
