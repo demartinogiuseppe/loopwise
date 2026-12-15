@@ -72,8 +72,10 @@ risponde "Requirement already satisfied", quindi indica la versione, ad esempio
 Windows). L'avviso di `save_pretrained(..., adapter_only=True)` sui pesi del core non salvati è innocuo se non hai
 allenato il core (`--train-core`).
 
-L'adattatore addestrato per Qwen2.5-0.5B (P8 C10, K2×3) descritto nel README in inglese **non è ancora
-pubblicato**: per ora allena il tuo e caricalo con `LoopedModel.from_pretrained("<cartella>")`.
+L'adattatore addestrato per Qwen2.5-0.5B (P8 C10, K2×3) descritto nel README in inglese è
+pubblicato su Hugging Face: [gdm32569/loopwise-qwen2.5-0.5b](https://huggingface.co/gdm32569/loopwise-qwen2.5-0.5b).
+Si carica con `LoopedModel.from_pretrained("gdm32569/loopwise-qwen2.5-0.5b")`; per un adattatore allenato da te
+passa la sua cartella.
 
 ## Come funziona
 

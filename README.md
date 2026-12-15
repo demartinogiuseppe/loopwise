@@ -76,15 +76,16 @@ SUPER, Windows).
 ## Pretrained adapter
 
 A loop adapter trained for Qwen2.5-0.5B (P8 C10, core 2 layers × 3 iterations, 41 MB) loads on top of the
-original base model. **It is not published yet**: until it is on the Hugging Face Hub, train your own (see
-[Training](#training-uptraining)) and load the folder written by `uptrain.py` or `save_pretrained`.
+original base model. It is on the Hugging Face Hub:
+[gdm32569/loopwise-qwen2.5-0.5b](https://huggingface.co/gdm32569/loopwise-qwen2.5-0.5b).
 
 ```python
 from loopwise import LoopedModel
-model = LoopedModel.from_pretrained("<adapter repo or local folder>")   # downloads Qwen/Qwen2.5-0.5B as base
+model = LoopedModel.from_pretrained("gdm32569/loopwise-qwen2.5-0.5b")   # downloads Qwen/Qwen2.5-0.5B as base
 ```
 
-`LoopedModel.from_pretrained` accepts a local folder or a Hugging Face Hub repo id (only the loop files are
+`LoopedModel.from_pretrained` accepts a local folder (written by `uptrain.py` or `save_pretrained`) or a Hugging Face
+Hub repo id (only the loop files are
 downloaded; the base model comes from `base_model_name_or_path` in `loop_config.json`).
 
 ## Results
