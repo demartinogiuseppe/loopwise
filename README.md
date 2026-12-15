@@ -1,6 +1,6 @@
 # loopwise
 
-*[Versione italiana](README.it.md)*
+*[Versione italiana](https://github.com/demartinogiuseppe/loopwise/blob/main/README.it.md)*
 
 A generic, PEFT-style adapter that turns a 🤗 transformers decoder-only LLM into a **looped transformer**
 (recurrent depth with shared weights): *prelude* → *recurrent core* × T → *coda*.
@@ -132,13 +132,14 @@ What this means, honestly:
 - Perplexity is in-domain (trained and evaluated on Wikipedia text). Downstream benchmarks (`lm-eval`) have not
   been run on the trained models yet.
 
-Raw reports are in [`results/`](results/) (`results.md` / `results.json` per run, `probe.md` per probe run;
-probe reports are written in Italian).
+Raw reports are in [`results/`](https://github.com/demartinogiuseppe/loopwise/tree/main/results) (`results.md` / `results.json` per run, `probe.md` per probe run;
+probe reports are written in Italian). The Qwen2.5-1.5B report stayed on Google Drive and is not in the repository;
+its numbers are in the table above and in the probe calibration file.
 
 ### Probe calibration
 
 The probe predicts the post-training perplexity ratio with a linear fit, in ln ppl, over real training runs
-([`loopwise/probe_calibration.json`](loopwise/probe_calibration.json), 8 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
+([`loopwise/probe_calibration.json`](https://github.com/demartinogiuseppe/loopwise/blob/main/loopwise/probe_calibration.json), 8 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
 1 Qwen2.5-1.5B, 1 Qwen2.5-3B):
 
 `ln(ppl_trained / ppl_orig) ≈ a + b · ln(ppl_untrained / ppl_orig) + c · fraction of parameters removed`
@@ -346,17 +347,17 @@ results/  measured runs and probe reports
 
 ## Google Colab
 
-`notebooks/loopwise_colab.ipynb` runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
+`notebooks/loopwise_colab.ipynb` (instructions in Italian) runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
 with checkpoints, logs and results on Google Drive (`MyDrive/loopwise/<RUN_NAME>/`). If the session closes, reopen
 the notebook and run all: training resumes from the last checkpoint (`--save-every`/`--resume`) and finished steps
-are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is needed (fine-grained token,
-read-only contents of this repository); `HF_TOKEN` only for gated models.
+are skipped. The Colab secret `GITHUB_TOKEN` is needed only to clone a private copy of the repository
+(fine-grained token, read-only contents); `HF_TOKEN` only for gated models.
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/loopwise/blob/main/notebooks/loopwise_colab.ipynb)
 
 ## Kaggle
 
-`notebooks/loopwise_kaggle.ipynb` is one cell that clones the repository (Kaggle secret `GITHUB_TOKEN`, passed to
-git through the environment so it never appears in logs) and runs `notebooks/kaggle_train.py`: training and
+`notebooks/loopwise_kaggle.ipynb` is one cell that clones the repository (a Kaggle secret `GITHUB_TOKEN` is used
+only if present, for a private copy, and passed to git through the environment so it never appears in logs) and runs `notebooks/kaggle_train.py`: training and
 evaluation as a background "Save & Run All" job on a free T4, everything written to `/kaggle/working/<run>/`.
 Training stops on its own before Kaggle's 12-hour limit and the job always ends normally, so the output is kept;
 to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
@@ -364,7 +365,7 @@ resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hour
 
 ## Former name: loopify
 
-Until v0.1.0 the library was called `loopify`. The name *loopwise* says what it is for: loop with judgement,
+During development, before its first public release, the library was called `loopify`. The name *loopwise* says what it is for: loop with judgement,
 measure with the probe whether looping a model pays off, then convert it. Old code keeps working:
 `import loopify` is an alias of `loopwise` (it prints a `FutureWarning`) and `loopwise.loopify` is the old name of
 `loopwise.to_looped`. Saved adapters, full models and training checkpoints contain no package name and load
@@ -372,5 +373,5 @@ unchanged. Unrolled exports now write `loopwise_unroll.json` (old exports have `
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Trained adapters are derived from their base models and are also
+Apache License 2.0, see [LICENSE](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE). Trained adapters are derived from their base models and are also
 subject to the base model's license (e.g. Qwen2.5-0.5B: Apache 2.0; Llama 3.2: Llama 3.2 Community License).

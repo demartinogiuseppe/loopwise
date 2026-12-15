@@ -236,7 +236,8 @@ versione di riferimento, con la GPU usata per ciascun modello: Qwen2.5-0.5B e Ll
 da 8 GB, Qwen2.5-1.5B sulla T4 gratuita di Colab, Qwen2.5-3B sulla T4 gratuita di Kaggle. In breve: sui modelli
 piccoli il loop risparmia l'8–21% dei parametri con un aumento di perplexity del 4–30%; sul 3B risparmia il 19% con
 +19% di perplexity (12,47 contro 10,44 a 5 iterazioni) e, con una sola iterazione, è anche più veloce
-dell'originale (×1,27 di perplexity). Il probe aveva previsto ×1,08 per il 3B: il fit sul solo gap senza training sottostimava la perdita quando si toglie
+dell'originale (×1,27 di perplexity). Il run sull'1.5B (P4C4 K10×2, non scelto con il probe) ha tagliato di più
+(−27% dei parametri) e perso molto di più (×1,76). Il probe aveva previsto ×1,08 per il 3B: il fit sul solo gap senza training sottostimava la perdita quando si toglie
 molta parte dei parametri. Ora il fit usa anche la frazione di parametri tolti e, senza il punto del 3B, per il 3B
 prevede ×1,19.
 
@@ -254,7 +255,7 @@ Test: `pytest` (231 test, CPU, modelli tiny random di 11 famiglie).
   iterazione).
 - `average`/`stepwise` con LoRA SVD: norm e bias differiscono tra layer e non vengono adattati per iterazione. La
   ricostruzione è esatta solo se coincidono (es. Llama all'init).
-- Halting `kl` usa il logit-lens (norm finale + LM head sullo stato del core, senza la coda): costa un proiezione sul
+- Halting `kl` usa il logit-lens (norm finale + LM head sullo stato del core, senza la coda): costa una proiezione sul
   vocabolario per iterazione.
 - Un solo device: `device_map` multi-GPU non è gestito.
 - `output_hidden_states` include un elemento per ogni chiamata ai layer, quindi anche le iterazioni del core.
@@ -313,7 +314,7 @@ Ridondanza degli strati e scelta del loop senza training:
 
 ## Nome precedente: loopify
 
-Fino alla v0.1.0 la libreria si chiamava `loopify`. Il nome *loopwise* dice a cosa serve: loop con giudizio,
+Durante lo sviluppo, prima della prima versione pubblica, la libreria si chiamava `loopify`. Il nome *loopwise* dice a cosa serve: loop con giudizio,
 prima misuri con il probe se mettere in loop un modello conviene, poi lo converti. Il codice esistente continua a
 funzionare: `import loopify` è un alias di `loopwise` (stampa un `FutureWarning`) e `loopwise.loopify` è il vecchio
 nome di `loopwise.to_looped`. Adattatori, modelli completi e checkpoint di training salvati non contengono il nome
@@ -328,3 +329,9 @@ scripts/  uptrain.py  evaluate.py  probe.py  unroll.py  sweep_init.py
 tests/    suite pytest (CPU, modelli tiny random)
 results/  run misurati e report del probe
 ```
+
+## Licenza
+
+Apache License 2.0, vedi [LICENSE](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE). Gli adattatori
+addestrati derivano dai loro modelli base e sono soggetti anche alla licenza del modello base (es. Qwen2.5-0.5B:
+Apache 2.0; Llama 3.2: Llama 3.2 Community License).
