@@ -1,6 +1,6 @@
 """Generic discovery of the decoder stack + an extensible per-family registry.
 
-Nothing in the core of loopify is family-specific: the registry only says *where* things
+Nothing in the core of loopwise is family-specific: the registry only says *where* things
 are (the ``nn.ModuleList`` of decoder layers, the final norm). When a ``model_type`` is
 not registered, heuristics find the largest homogeneous ``ModuleList`` whose length
 matches ``config.num_hidden_layers``.
@@ -47,7 +47,7 @@ def _gpt2_check(model: nn.Module) -> None:
     if getattr(cfg, "scale_attn_by_inverse_layer_idx", False):
         raise NotImplementedError(
             "GPT-2 with scale_attn_by_inverse_layer_idx=True ties the attention scale to the "
-            "layer index, which loopify remaps for the KV cache; not supported."
+            "layer index, which loopwise remaps for the KV cache; not supported."
         )
 
 

@@ -4,7 +4,7 @@ import math
 import torch
 
 from conftest import make_model
-from loopify.probe import (ProbeConfig, evaluate_candidate, fit_calibration, group_dispersion,
+from loopwise.probe import (ProbeConfig, evaluate_candidate, fit_calibration, group_dispersion,
                            layer_ablations, make_batches, mean_nll, probe, report_markdown, weight_distances)
 
 
@@ -86,7 +86,7 @@ def test_probe_end_to_end():
 
 
 def test_verdict_below_calibration_is_not_a_number():
-    from loopify.probe import verdict
+    from loopwise.probe import verdict
     v = verdict({"untrained_dlogppl": 0.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))
     assert v["label"].startswith("promettente") and v["predicted_trained_ppl_ratio"] is None
     v = verdict({"untrained_dlogppl": 4.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))

@@ -1,4 +1,4 @@
-"""``loopify()`` and the :class:`LoopedModel` wrapper (PEFT-style)."""
+"""``to_looped()`` and the :class:`LoopedModel` wrapper (PEFT-style)."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ class LoopedModel(nn.Module):
 
     # -------------------------------------------------------------- params
     def loop_parameters(self) -> Iterator[nn.Parameter]:
-        """Parameters added by loopify (injection, halting head, LoRA)."""
+        """Parameters added by loopwise (injection, halting head, LoRA)."""
         seen: set[int] = set()
         for p in self.loop.parameters():
             seen.add(id(p))
@@ -244,7 +244,7 @@ class LoopedModel(nn.Module):
             init_cfg = copy.deepcopy(cfg)
             if init_cfg.lora is not None:
                 init_cfg.lora.init = "zeros"
-            looped = loopify(base_model, init_cfg)
+            looped = to_looped(base_model, init_cfg)
             _restore_lora_init(looped, cfg)
             sd = load_file(full)
             missing, unexpected = looped.load_state_dict(sd, strict=False)
@@ -259,7 +259,7 @@ class LoopedModel(nn.Module):
         init_cfg = copy.deepcopy(cfg)
         if init_cfg.lora is not None:
             init_cfg.lora.init = "zeros"
-        looped = loopify(base_model, init_cfg)
+        looped = to_looped(base_model, init_cfg)
         _restore_lora_init(looped, cfg)
         sd = load_file(os.path.join(directory, ADAPTER_NAME))
         missing, unexpected = looped.load_state_dict(sd, strict=False)
@@ -291,7 +291,7 @@ def _is_tied(model: nn.Module, name: str) -> bool:
     return name.endswith("lm_head.weight") or name.endswith("embed_out.weight")
 
 
-def loopify(model: nn.Module, config: LoopConfig | None = None, **overrides: Any) -> LoopedModel:
+def to_looped(model: nn.Module, config: LoopConfig | None = None, **overrides: Any) -> LoopedModel:
     """Turn a HF decoder-only causal LM into a looped transformer, in place.
 
     ``model`` is modified (its decoder ``ModuleList`` is replaced and its config updated) and
@@ -388,3 +388,7 @@ def _apply_lora(core: list[nn.Module], cfg: LoopConfig, state: LoopState,
                     w_ref = ref_w.t() if wrapped.transposed else ref_w
                     wrapped.init_iteration_from_delta(t, w_ref - w_core)
             set_by_path(layer, name, wrapped)
+
+
+# Name used before the library was renamed to loopwise (v0.1.0); kept so existing code keeps working.
+loopify = to_looped

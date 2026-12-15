@@ -8,7 +8,7 @@ Measures layer redundancy (angular distance, update similarity, weight dispersio
 tolerance to skipping/repeating each layer with frozen weights, ranks every partition
 (prelude, coda, core K x T iterations), loopifies the best ones without training and
 reports perplexity, parameter saving, cost and a verdict (conviene / da provare /
-non conviene) from the calibration points in loopify/probe_calibration.json.
+non conviene) from the calibration points in loopwise/probe_calibration.json.
 Writes probe.json and probe.md in --out.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from loopify.probe import DEFAULT_CALIBRATION, ProbeConfig, probe, report_markdown  # noqa: E402
+from loopwise.probe import DEFAULT_CALIBRATION, ProbeConfig, probe, report_markdown  # noqa: E402
 
 
 def main() -> None:

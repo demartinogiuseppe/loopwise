@@ -33,7 +33,7 @@ import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from loopify import HaltingConfig, LoopConfig, LoopedModel, loopify  # noqa: E402
+from loopwise import HaltingConfig, LoopConfig, LoopedModel, to_looped  # noqa: E402
 
 
 def parse() -> argparse.Namespace:
@@ -161,16 +161,16 @@ def build_variant(name: str, args):
     if name == "reduced":
         cfg = LoopConfig(prelude=args.prelude, coda=args.coda, core_layers=args.core_layers,
                          core_init=args.core_init, max_iters=1)
-        return loopify(base, cfg).to(device()).eval(), tok
+        return to_looped(base, cfg).to(device()).eval(), tok
     if name == "looped":
         if args.checkpoint:
             m = LoopedModel.from_pretrained(args.checkpoint, base_model=base)
         else:
-            m = loopify(base, LoopConfig(prelude=args.prelude, coda=args.coda, core_layers=args.core_layers,
+            m = to_looped(base, LoopConfig(prelude=args.prelude, coda=args.coda, core_layers=args.core_layers,
                                          core_init=args.core_init, max_iters=max(int(i) for i in args.iters.split(","))))
         if halting is not None:
-            from loopify.halting import build_halting
-            from loopify.core import make_readout
+            from loopwise.halting import build_halting
+            from loopwise.core import make_readout
             spec = m.spec
             norm = m.base_model.get_submodule(spec.final_norm_path) if spec.final_norm_path else None
             m.loop_config.halting = halting

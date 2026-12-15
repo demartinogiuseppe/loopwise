@@ -3,7 +3,7 @@
 The recurrent core (``K`` layers run ``T`` times) is expanded into ``K * T`` ordinary decoder
 layers. Copy ``t`` of core layer ``j`` gets the core weights with the LoRA adapter of iteration
 ``t`` (and the shared adapter, if any) merged in. The result has the original architecture with
-``P + K*T + C`` layers, loads with ``AutoModelForCausalLM.from_pretrained`` without loopify, and
+``P + K*T + C`` layers, loads with ``AutoModelForCausalLM.from_pretrained`` without loopwise, and
 can be converted like any model of that family (e.g. to GGUF).
 
 What a standard decoder stack cannot express is the *input injection*, which feeds the
@@ -34,7 +34,7 @@ from torch import nn
 from .modules import LoopLoRA
 
 InjectionPolicy = Literal["error", "drop"]
-INFO_NAME = "loopify_unroll.json"
+INFO_NAME = "loopwise_unroll.json"
 
 
 # ------------------------------------------------------------------ layer bookkeeping
@@ -118,7 +118,7 @@ def _check_exportable(looped: Any, injection_policy: InjectionPolicy) -> list[st
             raise ValueError(
                 f"the input injection cannot be expressed by standard decoder layers ({why}). "
                 "Pass injection_policy='drop' (scripts/unroll.py: --injection drop) to export without it (approximate; check the gap with "
-                "loopify.unroll.compare), or train with injection='none' for an exact export.")
+                "loopwise.unroll.compare), or train with injection='none' for an exact export.")
         notes.append(f"input injection dropped (approximation): {why}")
     else:
         notes.append(f"exact export: {why}")
@@ -179,7 +179,7 @@ def _unrolled_config(looped: Any, plan: list[tuple[str, int, int]]) -> Any:
     for k, v in list(orig.items()):
         if isinstance(v, list) and len(v) == n_orig and k not in ("architectures",):
             orig[k] = [v[i] for i in src]
-    # sub-configs (e.g. text_config) are not handled: loopify targets decoder-only LMs
+    # sub-configs (e.g. text_config) are not handled: loopwise targets decoder-only LMs
     orig[layers_key] = len(plan)
     if "num_hidden_layers" in orig and layers_key != "num_hidden_layers":
         orig["num_hidden_layers"] = len(plan)
@@ -325,7 +325,7 @@ def save_unrolled(looped: Any, output_dir: str | os.PathLike[str], num_iters: in
     """Unroll ``looped`` and write a standard HF checkpoint (safetensors + config [+ tokenizer]).
 
     If ``check_ids`` is given, the unrolled model is compared with the looped one on it and the
-    result is stored in ``loopify_unroll.json`` next to the weights.
+    result is stored in ``loopwise_unroll.json`` next to the weights.
     """
     model = unroll(looped, num_iters, injection_policy, dtype)
     info: dict[str, Any] = {

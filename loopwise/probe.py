@@ -35,7 +35,7 @@ from torch import nn
 
 from .config import LoopConfig, LoopLoraConfig
 from .core import _get_hidden, _out_hidden, _replace_out, _with_hidden
-from .model import loopify
+from .model import to_looped
 from .registry import get_by_path, resolve_architecture
 
 DEFAULT_CALIBRATION = os.path.join(os.path.dirname(__file__), "probe_calibration.json")
@@ -244,7 +244,7 @@ def evaluate_candidate(model: nn.Module, batches: list[torch.Tensor], P: int, C:
     if cfg.lora_r > 0:
         base = base.float()                                # SVD init in fp32
         lora = LoopLoraConfig(r=cfg.lora_r, alpha=2 * cfg.lora_r, init="svd")
-    lm = loopify(base, LoopConfig(prelude=P, coda=C, core_layers=K, core_init=cfg.core_init,
+    lm = to_looped(base, LoopConfig(prelude=P, coda=C, core_layers=K, core_init=cfg.core_init,
                                   max_iters=T, lora=lora)).to(dev, dtype).eval()
     _sync(dev)
     t0 = time.perf_counter()
@@ -351,7 +351,7 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
         c = hit[0] if hit else make(P, C, K, T)
         if c not in chosen:
             chosen.append(c)
-    log(f"[probe] {sum(len(v) for v in ranked.values())} candidates, loopifying {len(chosen)}")
+    log(f"[probe] {sum(len(v) for v in ranked.values())} candidates, converting {len(chosen)}")
     for c in chosen:
         r = evaluate_candidate(model, batches, c["prelude"], c["coda"], c["core_layers"], c["iters"], cfg)
         c["untrained_ppl"] = math.exp(r["nll"])
@@ -412,10 +412,10 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
             lo = res["calibration_range"][0]
             out += [f"Il gap senza training (Δln ppl {b['untrained_dlogppl']:.2f}) è molto sotto i punti di calibrazione "
                     f"(da {lo:.2f} in su): ottimo segnale, ma nessuna stima numerica dopo il training. Allenare questa "
-                    "configurazione e aggiungere il risultato a `loopify/probe_calibration.json` rende il verdetto "
+                    "configurazione e aggiungere il risultato a `loopwise/probe_calibration.json` rende il verdetto "
                     "affidabile in questa zona.", ""]
     out += ["Stima, non garanzia: affidabile soprattutto per scartare i cattivi candidati.", "",
-            "## Candidati valutati (loopify senza training)", "",
+            "## Candidati valutati (loopwise senza training)", "",
             "| P | C | K×T | risparmio param | ppl senza training | proxy ΔNLL | dispersione pesi | sim. funzionale "
             "| tempo vs orig. | ppl ratio stimato | verdetto |",
             "|---|---|---|---|---|---|---|---|---|---|---|"]

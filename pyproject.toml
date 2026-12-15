@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "loopify"
+name = "loopwise"
 version = "0.1.0"
 description = "Turn any Hugging Face decoder-only LLM into a looped (recurrent-depth) transformer"
 readme = "README.md"
@@ -30,10 +30,10 @@ eval = ["datasets", "lm-eval"]
 dev = ["pytest", "peft"]
 
 [tool.setuptools.packages.find]
-include = ["loopify*"]
+include = ["loopwise*", "loopify"]
 
 [tool.setuptools.package-data]
-loopify = ["*.json"]
+loopwise = ["*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

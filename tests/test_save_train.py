@@ -6,8 +6,8 @@ import random
 import torch
 
 from conftest import make_model
-from loopify import HaltingConfig, LoopConfig, LoopedModel, LoopLoraConfig, loopify
-from loopify.training import UptrainConfig, distillation_loss, sample_num_iters, uptrain_step
+from loopwise import HaltingConfig, LoopConfig, LoopedModel, LoopLoraConfig, to_looped
+from loopwise.training import UptrainConfig, distillation_loss, sample_num_iters, uptrain_step
 
 
 def _cfg(**kw):
@@ -22,7 +22,7 @@ def _perturb(m):
 
 
 def test_full_save_load_roundtrip(tmp_path, tokens):
-    m = loopify(make_model("qwen2"), _cfg())
+    m = to_looped(make_model("qwen2"), _cfg())
     _perturb(m)
     with torch.no_grad():
         ref = m(tokens).logits
@@ -35,7 +35,7 @@ def test_full_save_load_roundtrip(tmp_path, tokens):
 
 
 def test_adapter_only_roundtrip(tmp_path, tokens):
-    m = loopify(make_model("llama"), _cfg())
+    m = to_looped(make_model("llama"), _cfg())
     _perturb(m)
     with torch.no_grad():
         ref = m(tokens).logits
@@ -61,7 +61,7 @@ def test_distillation_loss_zero_when_equal():
 
 def test_uptrain_reduces_distillation_loss(tokens):
     teacher = make_model("llama")
-    student = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, core_init="average",
+    student = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, core_init="average",
                                                      max_iters=2, lora=LoopLoraConfig(r=4, mode="per_iteration")))
     student.freeze_base()
     student.train()
@@ -79,7 +79,7 @@ def test_uptrain_reduces_distillation_loss(tokens):
 
 
 def test_truncated_bptt_blocks_early_gradients(tokens):
-    m = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=1, max_iters=4, bptt_k=1,
+    m = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=1, max_iters=4, bptt_k=1,
                                                lora=LoopLoraConfig(r=2, target_modules=["q_proj"])))
     m.freeze_base()
     lora = [x for x in m.modules() if type(x).__name__ == "LoopLoRA"][0]
@@ -95,7 +95,7 @@ def test_truncated_bptt_blocks_early_gradients(tokens):
 
 
 def test_gradient_checkpointing_matches(tokens):
-    m = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3))
+    m = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3))
     m.train()
     m(tokens).logits.sum().backward()
     g1 = m.loop.injection.proj.weight.grad.clone()
@@ -106,6 +106,6 @@ def test_gradient_checkpointing_matches(tokens):
 
 
 def test_from_pretrained_local_directory_is_not_downloaded(tmp_path):
-    from loopify.model import _resolve_directory
+    from loopwise.model import _resolve_directory
 
     assert _resolve_directory(tmp_path) == str(tmp_path)

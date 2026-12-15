@@ -7,13 +7,13 @@ import pytest
 import torch
 
 from conftest import make_model
-from loopify import LoopConfig, LoopLoraConfig, loopify
-from loopify.training import UptrainConfig, uptrain_step
+from loopwise import LoopConfig, LoopLoraConfig, to_looped
+from loopwise.training import UptrainConfig, uptrain_step
 
 
 def _pair(family="llama"):
     teacher = make_model(family).requires_grad_(False)
-    student = loopify(make_model(family), LoopConfig(
+    student = to_looped(make_model(family), LoopConfig(
         prelude=1, coda=1, core_layers=2, core_init="average", max_iters=3,
         lora=LoopLoraConfig(r=4, alpha=8, init="svd")))
     student.freeze_base()

@@ -5,12 +5,12 @@ import pytest
 import torch
 
 from conftest import make_model
-from loopify import HaltingConfig, LoopConfig, LoopedModel, LoopLoraConfig, loopify
-from loopify.modules import LoopLoRA
+from loopwise import HaltingConfig, LoopConfig, LoopedModel, LoopLoraConfig, to_looped
+from loopwise.modules import LoopLoRA
 
 
 def _lora_grads(ckpt: bool, tokens):
-    m = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3,
+    m = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3,
                                                lora=LoopLoraConfig(r=4)))
     m.freeze_base()
     torch.manual_seed(5)
@@ -37,19 +37,19 @@ def test_grad_checkpointing_with_per_iteration_lora(tokens):
 def test_svd_init_when_reference_is_a_core_layer(kw, tokens):
     base = dict(prelude=1, coda=1, max_iters=2, lora=LoopLoraConfig(r=4, init="svd"))
     base.update(kw)
-    m = loopify(make_model("llama"), LoopConfig(**base))
+    m = to_looped(make_model("llama"), LoopConfig(**base))
     assert torch.isfinite(m(tokens).logits).all()
 
 
 def test_static_cache_rejected(tokens):
-    m = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3))
+    m = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=3))
     with pytest.raises(NotImplementedError):
         m.generate(tokens, max_new_tokens=2, cache_implementation="static", pad_token_id=0)
 
 
 def test_from_pretrained_keeps_dtype_and_attn(tmp_path, tokens):
     base = make_model("llama").to(torch.bfloat16)
-    m = loopify(base, LoopConfig(prelude=1, coda=1, max_iters=2))
+    m = to_looped(base, LoopConfig(prelude=1, coda=1, max_iters=2))
     with torch.no_grad():
         ref = m(tokens).logits
     m.save_pretrained(tmp_path)
@@ -62,7 +62,7 @@ def test_from_pretrained_keeps_dtype_and_attn(tmp_path, tokens):
 
 
 def test_act_respects_min_iters_and_num_iters_validated(tokens):
-    m = loopify(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=5,
+    m = to_looped(make_model("llama"), LoopConfig(prelude=1, coda=1, core_layers=2, max_iters=5,
                                                halting=HaltingConfig("act", act_init_bias=10, min_iters=3)))
     m(tokens)
     assert m.loop_stats["executed_iters"] == 3

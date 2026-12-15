@@ -30,8 +30,8 @@ import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from loopify import LoopConfig, LoopedModel, LoopLoraConfig, loopify  # noqa: E402
-from loopify.unroll import _no_halting, compare, save_unrolled  # noqa: E402
+from loopwise import LoopConfig, LoopedModel, LoopLoraConfig, to_looped  # noqa: E402
+from loopwise.unroll import _no_halting, compare, save_unrolled  # noqa: E402
 
 
 def parse() -> argparse.Namespace:
@@ -63,7 +63,7 @@ def load(args):
                                    num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2,
                                    max_position_embeddings=1024, tie_word_embeddings=True)
         base = AutoModelForCausalLM.from_config(cfg, dtype=torch.float32)
-        looped = loopify(base, LoopConfig(prelude=2, coda=2, core_layers=2, core_init="average", max_iters=3,
+        looped = to_looped(base, LoopConfig(prelude=2, coda=2, core_layers=2, core_init="average", max_iters=3,
                                           injection="gated", lora=LoopLoraConfig(r=8, init="svd")))
         with torch.no_grad():  # pretend it was trained
             looped.loop.injection.gate.normal_(0, 0.05)
@@ -133,7 +133,7 @@ def main() -> None:
     print(f"check on {res['tokens']} tokens ({'WikiText-2 test' if args.eval_tokens > 0 and not args.smoke else 'random'}): "
           f"ppl looped {res['ppl_looped']:.3f} | unrolled {res['ppl_unrolled']:.3f} | "
           f"KL {res['kl_mean']:.4g} | top-1 agreement {100 * res['top1_agreement']:.2f}%")
-    path = os.path.join(args.out, "loopify_unroll.json")
+    path = os.path.join(args.out, "loopwise_unroll.json")
     with open(path) as f:
         full = json.load(f)
     full["check"] = dict(res, dtype=str(dtype).replace("torch.", ""))

@@ -1,4 +1,4 @@
-# loopify
+# loopwise
 
 *Versione italiana. La versione di riferimento è il [README in inglese](README.md).*
 
@@ -7,10 +7,10 @@ Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 tr
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from loopify import loopify, LoopConfig, LoopLoraConfig, HaltingConfig
+from loopwise import to_looped, LoopConfig, LoopLoraConfig, HaltingConfig
 
 base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
-model = loopify(base, LoopConfig(
+model = to_looped(base, LoopConfig(
     prelude=4, coda=4, core_layers=4, core_init="average", max_iters=4,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
     halting=HaltingConfig("kl", threshold=1e-3),
@@ -29,7 +29,7 @@ Extra: `accelerate`, `datasets` (training), `lm-eval` (benchmark), `peft` (opzio
 
 Nessuna reimplementazione del forward di nessuna famiglia e nessun monkey-patch globale.
 
-1. **Discovery dell'architettura** (`loopify/registry.py`). Un registro estendibile mappa `model_type` → percorso
+1. **Discovery dell'architettura** (`loopwise/registry.py`). Un registro estendibile mappa `model_type` → percorso
    dello stack decoder e della norm finale (Llama, Mistral, Qwen2/3, Gemma 1/2/3, Phi, Phi-3, GPT-2, GPT-NeoX, OLMo,
    Granite, ...). Per i modelli non registrati un'euristica trova la `ModuleList` omogenea più grande di lunghezza
    `num_hidden_layers` e la norm finale (`norm`, `ln_f`, `final_layernorm`, ...). Nuove famiglie:
@@ -71,7 +71,7 @@ Nessuna reimplementazione del forward di nessuna famiglia e nessun monkey-patch 
      che quell'iterazione sostituisce e il peso condiviso. A rango pieno il modello looped **ricostruisce l'originale**
      (testato).
    - La LoRA di `peft` si può applicare sopra (`peft.get_peft_model(model.base_model, ...)`, testato) come LoRA
-     condivisa. La LoRA per iterazione è implementata in loopify perché peft non ha routing degli adapter per chiamata.
+     condivisa. La LoRA per iterazione è implementata in loopwise perché peft non ha routing degli adapter per chiamata.
 
 ## Training (uptraining)
 
@@ -114,7 +114,7 @@ pena e quali layer conviene usare:
   proxy economico (Σ ΔNLL_skip × dispersione); le migliori per ogni T vengono davvero loopificate (senza training) e
   ne misura perplexity, parametri risparmiati, tempo e costo KV cache;
 - **verdetto** `conviene / da provare / non conviene`: il gap di perplexity senza training viene trasformato in un gap
-  previsto dopo il training con un fit log-lineare sui punti di `loopify/probe_calibration.json` (training reali).
+  previsto dopo il training con un fit log-lineare sui punti di `loopwise/probe_calibration.json` (training reali).
   Aggiungi un punto dopo ogni run per renderlo più affidabile. È una stima: scarta bene i cattivi candidati, non
   garantisce i buoni.
 
@@ -124,14 +124,14 @@ python scripts/probe.py --smoke   # modello random minuscolo, CPU, nessun downlo
 ```
 
 Output: `probe.md` (verdetto, tabella candidati, tabella per layer) e `probe.json`. Da Python:
-`from loopify import probe, ProbeConfig; probe(model, ids, ProbeConfig(iters=(2, 4)))`.
+`from loopwise import probe, ProbeConfig; probe(model, ids, ProbeConfig(iters=(2, 4)))`.
 
 ## Valutazione
 
 `scripts/evaluate.py` confronta tre varianti:
 - `original`;
 - `reduced`: stessa partizione, 1 iterazione, senza LoRA. È il modello non-looped a pari parametri;
-- `looped`: checkpoint o loopify non allenato.
+- `looped`: checkpoint o loopwise non allenato.
 
 Metriche:
 - perplexity WikiText-2 al variare delle iterazioni a test-time;
@@ -149,10 +149,10 @@ python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop
 
 ## Esportazione srotolata (modello Hugging Face standard)
 
-`scripts/unroll.py` (API: `loopify.unroll`) trasforma un modello in loop addestrato in un modello Hugging Face
+`scripts/unroll.py` (API: `loopwise.unroll`) trasforma un modello in loop addestrato in un modello Hugging Face
 normale: il core ripetuto `T` volte diventa `K*T` strati veri, uno per ogni iterazione, ciascuno con i LoRA della
 sua iterazione fusi nei pesi. Il risultato ha l'architettura del modello base con `P + K*T + C` strati, si carica
-con `AutoModelForCausalLM.from_pretrained` senza loopify ed è un checkpoint come gli altri della sua famiglia,
+con `AutoModelForCausalLM.from_pretrained` senza loopwise ed è un checkpoint come gli altri della sua famiglia,
 quindi adatto alla conversione GGUF di llama.cpp (passo successivo, non incluso).
 
 - **Occupa più spazio del modello in loop**: il core è salvato una volta per iterazione. Per Qwen2.5-0.5B P8C10
@@ -160,7 +160,7 @@ quindi adatto alla conversione GGUF di llama.cpp (passo successivo, non incluso)
 - **Exact vs approssimato**: con `--injection none` in training (o gate ancora a zero) l'export è esatto.
   L'iniezione `gated`/`linear`/`add` addestrata rimette l'uscita del prelude in ogni iterazione e gli strati
   standard non possono farlo: serve `--injection drop`, che la toglie. Lo script confronta subito modello in loop
-  e srotolato (KL, accordo top-1, perplexity) e salva i numeri in `loopify_unroll.json`.
+  e srotolato (KL, accordo top-1, perplexity) e salva i numeri in `loopwise_unroll.json`.
 - Numero di iterazioni fisso (default `max_iters` del run); l'halting adattivo non esiste nel modello srotolato.
 
 ```bash
@@ -205,16 +205,25 @@ Test: `pytest` (206 test, CPU, modelli tiny random di 11 famiglie).
 - Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning* (prelude/core/coda, input injection,
   cache condivisa).
 
-Differenze di loopify:
+Differenze di loopwise:
 - funziona su qualunque modello HF senza riscriverne il forward (proxy + replay);
 - cache per-iterazione esatta e cache condivisa selezionabili, con estensione a più iterazioni a test-time;
 - criteri di halting pluggable con early exit che non rompe il batching;
 - init SVD che ricostruisce il modello originale.
 
+## Nome precedente: loopify
+
+Fino alla v0.1.0 la libreria si chiamava `loopify`. Il nome *loopwise* dice a cosa serve: loop con giudizio,
+prima misuri con il probe se mettere in loop un modello conviene, poi lo converti. Il codice esistente continua a
+funzionare: `import loopify` è un alias di `loopwise` (stampa un `FutureWarning`) e `loopwise.loopify` è il vecchio
+nome di `loopwise.to_looped`. Adattatori, modelli completi e checkpoint di training salvati non contengono il nome
+del pacchetto e si caricano senza modifiche. L'export srotolato ora scrive `loopwise_unroll.json` (gli export
+vecchi hanno `loopify_unroll.json`, che è solo un report).
+
 ## Struttura
 
 ```
-loopify/  config.py  registry.py  core.py  model.py  modules.py  halting.py  training.py  probe.py  unroll.py
+loopwise/  config.py  registry.py  core.py  model.py  modules.py  halting.py  training.py  probe.py  unroll.py
 scripts/  uptrain.py  evaluate.py  probe.py  unroll.py
 tests/    test_equivalence.py  test_cache.py  test_lora.py  test_halting.py  test_save_train.py  test_review_fixes.py
 ```
