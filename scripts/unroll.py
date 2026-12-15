@@ -63,10 +63,14 @@ def load(args):
                                    num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2,
                                    max_position_embeddings=1024, tie_word_embeddings=True)
         base = AutoModelForCausalLM.from_config(cfg, dtype=torch.float32)
+        # gated injection "trained" away from zero only with --injection drop (approximate export);
+        # by default the smoke run checks the exact export (injection none)
+        inj = "gated" if args.injection == "drop" else "none"
         looped = to_looped(base, LoopConfig(prelude=2, coda=2, core_layers=2, core_init="average", max_iters=3,
-                                          injection="gated", lora=LoopLoraConfig(r=8, init="svd")))
-        with torch.no_grad():  # pretend it was trained
-            looped.loop.injection.gate.normal_(0, 0.05)
+                                          injection=inj, lora=LoopLoraConfig(r=8, init="svd")))
+        if inj == "gated":
+            with torch.no_grad():  # pretend it was trained
+                looped.loop.injection.gate.normal_(0, 0.05)
         return looped, None
     base = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.float32)
     tok = AutoTokenizer.from_pretrained(args.model)

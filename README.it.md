@@ -6,24 +6,62 @@ Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 tr
 **looped transformer** (profondità ricorrente con pesi condivisi): *prelude* → *core ricorrente* × T → *coda*.
 
 ```python
+import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from loopwise import to_looped, LoopConfig, LoopLoraConfig, HaltingConfig
 
-base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
+device = "cuda" if torch.cuda.is_available() else "cpu"
+base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16").to(device)
 model = to_looped(base, LoopConfig(
-    prelude=4, coda=4, core_layers=4, core_init="average", max_iters=4,
+    prelude=8, coda=10, core_layers=2, core_init="average", max_iters=3,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
-    halting=HaltingConfig("kl", threshold=1e-3),
+    halting=HaltingConfig("kl", threshold=5e-2),
 ))
 tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
-ids = tok("The capital of France is", return_tensors="pt")
-out = model.generate(**ids, max_new_tokens=20, num_iters=8)   # più iterazioni a test-time
-print(model.loop_stats["iterations"])                          # iterazioni usate per token
+ids = tok("The capital of France is", return_tensors="pt").to(device)
+out = model.generate(**ids, max_new_tokens=20, num_iters=3)   # le iterazioni si possono cambiare a test-time
+print(tok.decode(out[0], skip_special_tokens=True))             # loop non addestrato: testo ripetitivo
+print(model.loop_stats["iterations"])                          # iterazioni per token, ultimo forward
 model.save_pretrained("qwen-loop", adapter_only=True)
 ```
 
-Requisiti: Python ≥ 3.10, `torch`, `transformers >= 5` (sviluppato e testato con 5.27), `safetensors`.
-Extra: `accelerate`, `datasets` (training), `lm-eval` (benchmark), `peft` (opzionale).
+Un loop non addestrato è molto peggiore del modello originale: va **uptrained** (distillato dall'originale, vedi
+[Training](#training-uptraining)) o caricato da un adattatore addestrato. Stato: alpha, codice di ricerca,
+addestrato e valutato solo su Qwen2.5-0.5B, 1.5B, 3B e Llama-3.2-1B.
+
+## Installazione
+
+Solo la libreria (`to_looped`, `LoopedModel`, `loopwise.probe`, `loopwise.unroll`):
+
+```bash
+pip install git+https://github.com/demartinogiuseppe/transformer-loopify
+```
+
+Gli script usati più sotto (`scripts/probe.py`, `uptrain.py`, `evaluate.py`, `unroll.py`, `sweep_init.py`) non
+vengono installati da pip: clona il repository e lanciali dalla sua cartella.
+
+```bash
+git clone https://github.com/demartinogiuseppe/transformer-loopify
+cd transformer-loopify
+pip install -e ".[train,eval,dev]"   # [train] accelerate, datasets; [eval] datasets, lm-eval; [dev] pytest, peft
+python scripts/probe.py --smoke      # modello random minuscolo su CPU, nessun download: verifica l'installazione
+pytest                               # facoltativo, circa 15 s su CPU
+```
+
+Requisiti: Python ≥ 3.10, `torch`, `transformers >= 5` (sviluppato e testato con 5.27), `safetensors`,
+`huggingface_hub`. Gli script scaricano modelli e WikiText dall'Hugging Face Hub; i modelli gated (Llama) richiedono
+`HF_TOKEN`.
+
+**GPU:** su Windows `pip` installa un `torch` solo CPU e tutto gira sulla CPU senza avvisi. Controlla con
+`python -c "import torch; print(torch.cuda.is_available())"`. Installa torch CUDA da
+[pytorch.org](https://pytorch.org/get-started/locally/) **prima** di loopwise; se c'è già la versione CPU, pip
+risponde "Requirement already satisfied", quindi indica la versione, ad esempio
+`pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` (provato su RTX 2070 SUPER,
+Windows). L'avviso di `save_pretrained(..., adapter_only=True)` sui pesi del core non salvati è innocuo se non hai
+allenato il core (`--train-core`).
+
+L'adattatore addestrato per Qwen2.5-0.5B (P8 C10, K2×3) descritto nel README in inglese **non è ancora
+pubblicato**: per ora allena il tuo e caricalo con `LoopedModel.from_pretrained("<cartella>")`.
 
 ## Come funziona
 
@@ -94,10 +132,11 @@ Opzioni per allenare meglio con poca GPU:
 Di default si allenano solo i parametri del loop (injection, LoRA, halting). Con `--train-core` si allena anche il core.
 
 ```bash
-accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 4 --coda 4 --core-layers 4 \
-  --core-init average --max-iters 4 --lora-r 64 --lora-init svd --dataset HuggingFaceFW/fineweb-edu \
-  --dataset-config sample-10BT --seq-len 1024 --batch-size 8 --grad-accum 4 --steps 2000 --lr 2e-4 \
-  --kd-weight 1 --lm-weight 0.1 --bptt-k 2 --bf16 --grad-ckpt --output runs/qwen-loop
+# ricetta usata per i risultati (entra in 8 GB per Qwen2.5-0.5B; --fp16 su GPU senza bf16, es. RTX 20xx e T4)
+accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --coda 10 --core-layers 2 \
+  --core-init average --max-iters 3 --lora-r 64 --lora-init svd --seq-len 512 --batch-size 2 --grad-accum 16 \
+  --steps 1000 --lr 2e-4 --warmup 100 --kd-weight 1 --lm-weight 0.1 --hidden-kd trajectory --hidden-weight 1.0 \
+  --bptt-k 2 --fp16 --grad-ckpt --save-every 200 --resume --output runs/qwen-loop-p8c10
 ```
 
 ## Conviene fare il loop? (probe prima del training)
@@ -125,6 +164,14 @@ python scripts/probe.py --model Qwen/Qwen2.5-0.5B --fp16 --extra 4:4:4:4,4:4:8:2
 python scripts/probe.py --smoke   # modello random minuscolo, CPU, nessun download
 ```
 
+Se il gap senza training è molto sotto il punto di calibrazione più piccolo, il verdetto è
+`promettente (sotto la calibrazione)` e non viene data una stima numerica. Il risparmio di parametri del probe conta
+solo gli strati tolti, non i parametri LoRA e di injection aggiunti per il training: per Qwen P8C10 il probe dice
+12%, la tabella dei risultati −10% con LoRA r=64. L'avviso "Token indices sequence length is longer..." durante
+la tokenizzazione di WikiText è innocuo. Anche gli altri script hanno un
+`--smoke` senza download: `accelerate launch scripts/uptrain.py --smoke --output /tmp/smoke`,
+`python scripts/evaluate.py --smoke`, `python scripts/unroll.py --smoke --out /tmp/smoke-unrolled`.
+
 Output: `probe.md` (verdetto, tabella candidati, tabella per layer) e `probe.json`. Da Python:
 `from loopwise import probe, ProbeConfig; probe(model, ids, ProbeConfig(iters=(2, 4)))`.
 
@@ -145,7 +192,7 @@ Metriche:
 Output in `results.json` e `results.md`.
 
 ```bash
-python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop --iters 1,2,4,8 \
+python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p8c10 --iters 1,2,4,8 \
   --halting kl --halting-threshold 1e-3 --lm-eval arc_easy,hellaswag --lm-eval-limit 500 --out results/qwen
 ```
 
@@ -204,16 +251,53 @@ Test: `pytest` (231 test, CPU, modelli tiny random di 11 famiglie).
 
 ## Prior art
 
-- Dehghani et al. 2018, *Universal Transformers* (ACT).
-- Bae et al. 2024, *Relaxed Recursive Transformers* (init average/stepwise, LoRA per iterazione, early exit).
-- Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning* (prelude/core/coda, input injection,
-  cache condivisa).
+loopwise non introduce un metodo nuovo per mettere in loop un modello. Convertire un modello pre-addestrato in uno
+in loop o a pesi condivisi è già stato fatto, e la maggior parte delle tecniche usate qui viene dai lavori
+elencati sotto. Il contributo di loopwise è di ingegneria: un solo adattatore che funziona su molte famiglie
+Hugging Face senza riscriverne il forward, cache KV per iterazione esatta, halting intercambiabile, export
+srotolato, e un probe che stima la perplexity dopo il training con una calibrazione su run reali (pochi punti,
+vedi il [README in inglese](README.md#probe-calibration)).
 
-Differenze di loopwise:
-- funziona su qualunque modello HF senza riscriverne il forward (proxy + replay);
-- cache per-iterazione esatta e cache condivisa selezionabili, con estensione a più iterazioni a test-time;
-- criteri di halting pluggable con early exit che non rompe il batching;
-- init SVD che ricostruisce il modello originale.
+Looped transformer / profondità ricorrente:
+
+- Dehghani et al. 2018, *Universal Transformers* ([arXiv:1807.03819](https://arxiv.org/abs/1807.03819)): blocco
+  condiviso ripetuto, adaptive computation time (il nostro halting `act`).
+- Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach*
+  ([arXiv:2502.05171](https://arxiv.org/abs/2502.05171)): prelude / core ricorrente / coda, input injection,
+  iterazioni casuali in training, cache condivisa.
+
+Conversione di modelli pre-addestrati:
+
+- Bae et al. 2024, *Relaxed Recursive Transformers: Effective Parameter Sharing with Layer-wise LoRA*
+  ([arXiv:2410.20672](https://arxiv.org/abs/2410.20672)): il lavoro più vicino. Init del core per media o
+  stepwise, LoRA per iterazione inizializzata con la SVD del residuo, distillazione dal modello originale, early
+  exit. Init, LoRA e ricetta di training di loopwise vengono da qui.
+- McLeish et al. 2025, *Teaching Pretrained Language Models to Think Deeper with Retrofitted Recurrence*
+  ([arXiv:2511.07384](https://arxiv.org/abs/2511.07384)): prelude / core / coda costruiti dagli strati di modelli
+  pre-addestrati, tra cui Llama-3.2-1B.
+- Koishekenov et al. 2025, *Encode, Think, Decode* ([arXiv:2510.07358](https://arxiv.org/abs/2510.07358)):
+  sceglie gli strati centrali da ripetere in OLMo 2.
+- Marchenko et al. 2026, *Closing the Loop: Practical Training Recipes for Looped Language Models*
+  ([arXiv:2610.00673](https://arxiv.org/abs/2610.00673)).
+- Zhao et al. 2026, *Unlocking the Power of Loops in Pretrained LLMs with Loop Residuals* (LoopRes,
+  [arXiv:2611.31094](https://arxiv.org/abs/2611.31094)).
+- Chen et al. 2026, *UpLoop: Upcycling Large Language Models with Gated Loop*
+  ([arXiv:2610.25004](https://arxiv.org/abs/2610.25004)): gate sul ramo residuo, simile alla nostra injection
+  `gated`.
+- Mikaelyan et al. 2025, *DeltaLLM* ([arXiv:2501.18596](https://arxiv.org/abs/2501.18596)) e Wang et al. 2025,
+  *SHARP* ([arXiv:2502.07832](https://arxiv.org/abs/2502.07832)): pesi condivisi più correzioni a basso rango per
+  comprimere, senza ripetere il calcolo.
+- [open-loopify](https://github.com/tongyao-zhu/open-loopify) (Apache-2.0): ripete uno span di strati di Qwen3
+  per aggiungere calcolo a parità di parametri ed esporta un checkpoint srotolato per Transformers e vLLM. Codice
+  diverso con nome simile; l'export srotolato di loopwise è scritto in modo indipendente.
+
+Ridondanza degli strati e scelta del loop senza training:
+
+- Men et al. 2024, *ShortGPT* ([arXiv:2403.03853](https://arxiv.org/abs/2403.03853)) e Gromov et al. 2024,
+  *The Unreasonable Ineffectiveness of the Deeper Layers* ([arXiv:2403.17887](https://arxiv.org/abs/2403.17887)):
+  le misure di somiglianza e distanza angolare tra strati usate dal probe.
+- Sukthanker e Cameron 2026, *There Is No Free Loop* ([arXiv:2610.42030](https://arxiv.org/abs/2610.42030)):
+  valuta anche loro configurazioni di loop non addestrate prima del training, per scegliere dove mettere il loop.
 
 ## Nome precedente: loopify
 
@@ -228,6 +312,7 @@ vecchi hanno `loopify_unroll.json`, che è solo un report).
 
 ```
 loopwise/  config.py  registry.py  core.py  model.py  modules.py  halting.py  training.py  probe.py  unroll.py
-scripts/  uptrain.py  evaluate.py  probe.py  unroll.py
-tests/    test_equivalence.py  test_cache.py  test_lora.py  test_halting.py  test_save_train.py  test_review_fixes.py
+scripts/  uptrain.py  evaluate.py  probe.py  unroll.py  sweep_init.py
+tests/    suite pytest (CPU, modelli tiny random)
+results/  run misurati e report del probe
 ```

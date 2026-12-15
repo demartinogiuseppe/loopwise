@@ -9,42 +9,67 @@ It also ships a **probe** that estimates in a few minutes, without training, whe
 it and which layers to loop, and an **unrolled export** that turns a trained looped model back into a plain
 Hugging Face checkpoint (usable with llama.cpp / GGUF).
 
-> **Status: alpha, research code.** Verified end to end on Qwen2.5-0.5B and Llama-3.2-1B only. See
+> **Status: alpha, research code.** Trained and evaluated only on Qwen2.5-0.5B, 1.5B, 3B and Llama-3.2-1B. See
 > [What has been verified](#what-has-been-verified) and [Limitations](#limitations) before relying on it.
 
 ```python
+import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from loopwise import to_looped, LoopConfig, LoopLoraConfig, HaltingConfig
 
-base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
+device = "cuda" if torch.cuda.is_available() else "cpu"
+base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16").to(device)
 model = to_looped(base, LoopConfig(
     prelude=8, coda=10, core_layers=2, core_init="average", max_iters=3,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
     halting=HaltingConfig("kl", threshold=5e-2),
 ))
 tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
-ids = tok("The capital of France is", return_tensors="pt")
+ids = tok("The capital of France is", return_tensors="pt").to(device)
 out = model.generate(**ids, max_new_tokens=20, num_iters=3)   # iterations can change at test time
-print(model.loop_stats["iterations"])                          # iterations used per token
+print(tok.decode(out[0], skip_special_tokens=True))             # untrained loop: repetitive text, see below
+print(model.loop_stats["iterations"])                          # iterations per token, last forward call
 model.save_pretrained("qwen-loop", adapter_only=True)
 ```
 
-An untrained loop is much worse than the original model: it has to be **uptrained** (distilled from the original,
+`save_pretrained(..., adapter_only=True)` warns that the core weights are not stored: harmless unless you trained
+the core (`--train-core`). An untrained loop is much worse than the original model: it has to be **uptrained** (distilled from the original,
 see [Training](#training-uptraining)) or loaded from a trained adapter.
 
 ## Install
 
+Library only (`to_looped`, `LoopedModel`, `loopwise.probe`, `loopwise.unroll`):
+
 ```bash
 pip install git+https://github.com/demartinogiuseppe/transformer-loopify
-# extras: [train] (accelerate, datasets), [eval] (datasets, lm-eval), [dev] (pytest, peft)
+```
+
+The command-line scripts used below (`scripts/probe.py`, `uptrain.py`, `evaluate.py`, `unroll.py`,
+`sweep_init.py`) are not installed by pip: clone the repository and run them from its folder.
+
+```bash
+git clone https://github.com/demartinogiuseppe/transformer-loopify
+cd transformer-loopify
+pip install -e ".[train,eval,dev]"   # [train] accelerate, datasets; [eval] datasets, lm-eval; [dev] pytest, peft
+python scripts/probe.py --smoke      # tiny random model on CPU, no download: checks the install
+pytest                               # optional, about 15 s on CPU
 ```
 
 Python ≥ 3.10, `torch`, `transformers >= 5` (developed and tested with 5.27), `safetensors`, `huggingface_hub`.
+The scripts download models and WikiText from the Hugging Face Hub; gated models (Llama) need `HF_TOKEN`.
+
+**GPU:** on Windows (and wherever PyPI only has CPU wheels) `pip` installs a CPU-only `torch` and everything runs
+on the CPU without any warning. Check with `python -c "import torch; print(torch.cuda.is_available())"`. Install the
+CUDA build of torch from [pytorch.org](https://pytorch.org/get-started/locally/) **before** loopwise; if a CPU
+build is already there, pip answers "Requirement already satisfied", so name the version explicitly, e.g.
+`pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` (tested on an RTX 2070
+SUPER, Windows).
 
 ## Pretrained adapter
 
 A loop adapter trained for Qwen2.5-0.5B (P8 C10, core 2 layers × 3 iterations, 41 MB) loads on top of the
-original base model:
+original base model. **It is not published yet**: until it is on the Hugging Face Hub, train your own (see
+[Training](#training-uptraining)) and load the folder written by `uptrain.py` or `save_pretrained`.
 
 ```python
 from loopwise import LoopedModel
@@ -195,12 +220,20 @@ similarity, weight dispersion) and tolerance (NLL increase when a layer is skipp
 prelude/coda/core partitions, really loopifies the best ones (untrained) and turns their perplexity gap into a
 predicted post-training gap with the calibration fit (untrained gap + fraction of parameters removed, with a
 leave-one-out range). Verdict: `conviene` / `da provare` / `non conviene`
-(worth it / worth trying / not worth it).
+(worth it / worth trying / not worth it); `promettente (sotto la calibrazione)` (promising, below the
+calibrated range) when the untrained gap is well below the smallest calibration point, so no number is predicted.
+The report (`probe.md`) is written in Italian. Its parameter saving counts only the
+layers removed, not the LoRA and injection parameters added for training, so it is a little higher than in the
+results table (Qwen P8C10: 12% in the probe, −10% in the table with LoRA r=64). The warning "Token indices sequence
+length is longer than the specified maximum" while tokenising WikiText is harmless.
 
 ```bash
 python scripts/probe.py --model Qwen/Qwen2.5-0.5B --fp16 --out results/probe_qwen05
 python scripts/probe.py --smoke   # tiny random model, CPU, no download
 ```
+
+The smoke runs of the other scripts also need no download: `accelerate launch scripts/uptrain.py --smoke --output
+/tmp/smoke`, `python scripts/evaluate.py --smoke`, `python scripts/unroll.py --smoke --out /tmp/smoke-unrolled`.
 
 ## Evaluation
 
@@ -244,14 +277,55 @@ python scripts/unroll.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p
 
 ## Prior art
 
-- Dehghani et al. 2018, *Universal Transformers* (ACT).
-- Bae et al. 2024, *Relaxed Recursive Transformers* (average/stepwise init, per-iteration LoRA, early exit).
-- Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning* (prelude/core/coda, input injection,
-  shared cache).
+loopwise does not introduce a new looping method. Converting a pretrained model into a looped or weight-shared
+one has been done before, and most of the techniques used here come from the works below. What loopwise adds is
+engineering: one adapter that works on many Hugging Face families without rewriting their forward, exact
+per-iteration KV cache, pluggable halting, an unrolled export, and a probe whose estimate of the post-training
+perplexity is calibrated on real training runs (see [Probe calibration](#probe-calibration); it has few points).
 
-loopwise works on any HF decoder-only model without rewriting its forward, offers exact per-iteration and shared
-caches, pluggable halting that keeps batching dense, an SVD init that reconstructs the original model, a
-no-training probe and an exact unrolled export.
+Looped / recurrent-depth transformers:
+
+- Dehghani et al. 2018, *Universal Transformers* ([arXiv:1807.03819](https://arxiv.org/abs/1807.03819)): shared
+  block repeated per position, adaptive computation time (our `act` halting).
+- Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach*
+  ([arXiv:2502.05171](https://arxiv.org/abs/2502.05171)): prelude / recurrent core / coda, input injection,
+  random iterations in training, shared cache.
+
+Converting pretrained models:
+
+- Bae et al. 2024, *Relaxed Recursive Transformers: Effective Parameter Sharing with Layer-wise LoRA*
+  ([arXiv:2410.20672](https://arxiv.org/abs/2410.20672)): the closest work. Average / stepwise core init,
+  per-iteration LoRA initialised from the SVD of the residual, distillation from the original model, early exit.
+  loopwise's core init, LoRA and training recipe follow it.
+- McLeish et al. 2025, *Teaching Pretrained Language Models to Think Deeper with Retrofitted Recurrence*
+  ([arXiv:2511.07384](https://arxiv.org/abs/2511.07384)): prelude / core / coda built from the layers of
+  pretrained models, including Llama-3.2-1B.
+- Koishekenov et al. 2025, *Encode, Think, Decode: Scaling test-time reasoning with recursive latent thoughts*
+  ([arXiv:2510.07358](https://arxiv.org/abs/2510.07358)): picks the middle layers to iterate in OLMo 2.
+- Marchenko et al. 2026, *Closing the Loop: Practical Training Recipes for Looped Language Models*
+  ([arXiv:2610.00673](https://arxiv.org/abs/2610.00673)).
+- Zhao et al. 2026, *Unlocking the Power of Loops in Pretrained LLMs with Loop Residuals* (LoopRes,
+  [arXiv:2611.31094](https://arxiv.org/abs/2611.31094)).
+- Chen et al. 2026, *UpLoop: Upcycling Large Language Models with Gated Loop*
+  ([arXiv:2610.25004](https://arxiv.org/abs/2610.25004)): gates on the residual branch, close to our `gated`
+  injection.
+- Mikaelyan et al. 2025, *DeltaLLM: Compress LLMs with Low-Rank Deltas between Shared Weights*
+  ([arXiv:2501.18596](https://arxiv.org/abs/2501.18596)) and Wang et al. 2025, *SHARP: Accelerating Language Model
+  Inference by Sharing Adjacent Layers with Recovery Parameters* ([arXiv:2502.07832](https://arxiv.org/abs/2502.07832)):
+  shared weights plus low-rank corrections for compression, without repeating the computation.
+- [open-loopify](https://github.com/tongyao-zhu/open-loopify) (Apache-2.0): loops a span of Qwen3 layers to add
+  compute at the same parameter count and exports an unrolled checkpoint for Transformers and vLLM. Unrelated
+  code with a similar name; loopwise's unrolled export was written independently.
+
+Layer redundancy and choosing what to loop without training:
+
+- Men et al. 2024, *ShortGPT: Layers in Large Language Models are More Redundant Than You Expect*
+  ([arXiv:2403.03853](https://arxiv.org/abs/2403.03853)) and Gromov et al. 2024, *The Unreasonable
+  Ineffectiveness of the Deeper Layers* ([arXiv:2403.17887](https://arxiv.org/abs/2403.17887)): the per-layer
+  similarity and angular-distance measures used by the probe.
+- Sukthanker and Cameron 2026, *There Is No Free Loop: When Does Looping a Trained Model Pay for Its Inference
+  Compute?* ([arXiv:2610.42030](https://arxiv.org/abs/2610.42030)): also scores untrained loop configurations
+  before training, to choose where to place the loop.
 
 ## Layout
 
