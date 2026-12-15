@@ -72,9 +72,13 @@ risponde "Requirement already satisfied", quindi indica la versione, ad esempio
 Windows). L'avviso di `save_pretrained(..., adapter_only=True)` sui pesi del core non salvati è innocuo se non hai
 allenato il core (`--train-core`).
 
-L'adattatore addestrato per Qwen2.5-0.5B (P8 C10, K2×3) descritto nel README in inglese è
-pubblicato su Hugging Face: [gdm32569/loopwise-qwen2.5-0.5b](https://huggingface.co/gdm32569/loopwise-qwen2.5-0.5b).
-Si carica con `LoopedModel.from_pretrained("gdm32569/loopwise-qwen2.5-0.5b")`; per un adattatore allenato da te
+Due adattatori addestrati, descritti nel README in inglese, sono pubblicati su Hugging Face:
+
+- [gdm32569/loopwise-qwen2.5-0.5b](https://huggingface.co/gdm32569/loopwise-qwen2.5-0.5b) (P8 C10, K2×3), licenza Apache 2.0.
+- [gdm32569/loopwise-qwen2.5-3b](https://huggingface.co/gdm32569/loopwise-qwen2.5-3b) (P14 C12, K2×5), Qwen Research
+  License, **solo uso non commerciale**.
+
+Si caricano con `LoopedModel.from_pretrained("gdm32569/loopwise-qwen2.5-0.5b")`; per un adattatore allenato da te
 passa la sua cartella.
 
 ## Come funziona
@@ -337,4 +341,4 @@ dall'Hub: controlla quale modello è prima di caricare un adattatore di provenie
 
 Apache License 2.0, vedi [LICENSE](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE). Gli adattatori
 addestrati derivano dai loro modelli base e sono soggetti anche alla licenza del modello base (es. Qwen2.5-0.5B:
-Apache 2.0; Llama 3.2: Llama 3.2 Community License).
+Apache 2.0; Qwen2.5-3B: Qwen Research License, solo uso non commerciale; Llama 3.2: Llama 3.2 Community License).
