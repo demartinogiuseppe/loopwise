@@ -1,0 +1,30 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead. Paste the full error.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: A short script or command. A tiny random model is best (see tests/).
+      render: python
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: Hugging Face id and model_type, e.g. Qwen/Qwen2.5-0.5B (qwen2)
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `python -c "import loopwise, torch, transformers; print(loopwise.__version__, torch.__version__, transformers.__version__, torch.cuda.is_available())"` and your OS / GPU
+      render: text
+    validations:
+      required: true

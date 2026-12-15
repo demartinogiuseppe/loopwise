@@ -1,5 +1,10 @@
 # loopwise
 
+[![PyPI](https://img.shields.io/pypi/v/loopwise)](https://pypi.org/project/loopwise/)
+[![Python](https://img.shields.io/pypi/pyversions/loopwise)](https://pypi.org/project/loopwise/)
+[![Tests](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE)
+
 *[Versione italiana](https://github.com/demartinogiuseppe/loopwise/blob/main/README.it.md)*
 
 A generic, PEFT-style adapter that turns a 🤗 transformers decoder-only LLM into a **looped transformer**
@@ -169,7 +174,7 @@ candidates, not a guarantee for other families, larger models or different train
 
 ## What has been verified
 
-- **Unit tests** (`pytest`, 230 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
+- **Unit tests** (`pytest`, 234 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
   gemma, gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. They cover exact equivalence at 1 iteration, exact
   per-iteration KV cache vs full recompute, `generate()`, sliding window, more iterations at test time, LoRA (SVD
   reconstruction, gradients per iteration, Conv1D, `peft` on top), halting, save/load, distillation, resume,
@@ -376,6 +381,12 @@ and training checkpoints (`ckpt.pt`) are opened with `torch.load(weights_only=Tr
 adapter's `loop_config.json` is downloaded from the Hub, so check which model it is before loading an adapter from
 an unknown source, and never pass `trust_remote_code=True` for one. To report a vulnerability, see
 [SECURITY.md](https://github.com/demartinogiuseppe/loopwise/blob/main/SECURITY.md).
+
+## Contributing and citing
+
+Bug reports, results on new models and pull requests are welcome: see [CONTRIBUTING.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CONTRIBUTING.md). Changes
+between versions are in [CHANGELOG.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CHANGELOG.md). To cite loopwise, use [CITATION.cff](https://github.com/demartinogiuseppe/loopwise/blob/main/CITATION.cff) (GitHub's
+"Cite this repository" button).
 
 ## License
 

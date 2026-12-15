@@ -1,5 +1,10 @@
 # loopwise
 
+[![PyPI](https://img.shields.io/pypi/v/loopwise)](https://pypi.org/project/loopwise/)
+[![Python](https://img.shields.io/pypi/pyversions/loopwise)](https://pypi.org/project/loopwise/)
+[![Tests](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE)
+
 *Versione italiana. La versione di riferimento è il [README in inglese](README.md).*
 
 Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 transformers in un
@@ -249,7 +254,7 @@ dell'originale (×1,27 di perplexity). Il run sull'1.5B (P4C4 K10×2, non scelto
 molta parte dei parametri. Ora il fit usa anche la frazione di parametri tolti e, senza il punto del 3B, per il 3B
 prevede ×1,19.
 
-Test: `pytest` (230 test, CPU, modelli tiny random di 11 famiglie).
+Test: `pytest` (234 test, CPU, modelli tiny random di 11 famiglie).
 
 ## Limiti noti
 
@@ -338,6 +343,12 @@ codice personalizzato (`auto_map`) sono ignorate e i checkpoint di training (`ck
 dall'Hub: controlla quale modello è prima di caricare un adattatore di provenienza sconosciuta, e non passare mai
 `trust_remote_code=True` in quel caso. Per segnalare una vulnerabilità vedi
 [SECURITY.md](https://github.com/demartinogiuseppe/loopwise/blob/main/SECURITY.md).
+
+## Contribuire e citare
+
+Segnalazioni di bug, risultati su nuovi modelli e pull request sono benvenuti: vedi [CONTRIBUTING.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CONTRIBUTING.md)
+(in inglese). Le modifiche tra le versioni sono in [CHANGELOG.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CHANGELOG.md). Per citare loopwise usa
+[CITATION.cff](https://github.com/demartinogiuseppe/loopwise/blob/main/CITATION.cff) (pulsante "Cite this repository" su GitHub).
 
 ## Licenza
 

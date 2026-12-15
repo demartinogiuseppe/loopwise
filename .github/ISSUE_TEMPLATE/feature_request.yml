@@ -1,0 +1,11 @@
+name: Feature request
+description: Suggest an idea or a new model family to support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like
+      description: The problem it solves and, if you have one, how you would do it.
+    validations:
+      required: true

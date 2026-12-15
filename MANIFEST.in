@@ -3,3 +3,6 @@ include tests/conftest.py
 graft scripts
 global-exclude __pycache__ *.py[cod]
 include SECURITY.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include CITATION.cff
