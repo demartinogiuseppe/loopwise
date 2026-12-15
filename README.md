@@ -9,6 +9,14 @@ It also ships a **probe** that estimates in a few minutes, without training, whe
 it and which layers to loop, and an **unrolled export** that turns a trained looped model back into a plain
 Hugging Face checkpoint (usable with llama.cpp / GGUF).
 
+**In short.** Looping pays off more as models grow. On Qwen2.5-3B a loop trained for 1000 steps on a free Kaggle T4
+removes 19% of the parameters at ×1.19 WikiText-2 perplexity, against ×1.30 for a similar cut (−21%) on
+Qwen2.5-0.5B; run with 1 iteration it is also faster than the original on the same GPU (43.4 vs 51.6 ms/token, at
+×1.27 perplexity). What loopwise adds is not a new looping method (see [Prior art](#prior-art)) but one adapter that
+works across many Hugging Face families without rewriting their code, and a probe that estimates the
+post-training loss before you spend GPU hours. These are single runs with one training recipe and a single 3B
+model: see [Results](#results).
+
 > **Status: alpha, research code.** Trained and evaluated only on Qwen2.5-0.5B, 1.5B, 3B and Llama-3.2-1B. See
 > [What has been verified](#what-has-been-verified) and [Limitations](#limitations) before relying on it.
 
