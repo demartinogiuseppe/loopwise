@@ -5,6 +5,18 @@
 Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 transformers in un
 **looped transformer** (profondità ricorrente con pesi condivisi): *prelude* → *core ricorrente* × T → *coda*.
 
+Include anche un **probe** che stima in pochi minuti, senza training, se mettere in loop un modello conviene e quali
+strati usare, e un **export srotolato** che riporta il modello addestrato a un checkpoint Hugging Face standard
+(convertibile in GGUF per llama.cpp).
+
+**In breve.** Il loop conviene di più al crescere del modello. Su Qwen2.5-3B, un loop addestrato per 1000 passi su
+una T4 gratuita di Kaggle toglie il 19% dei parametri a ×1,19 di perplexity su WikiText-2, contro ×1,30 per un taglio
+simile (−21%) su Qwen2.5-0.5B; con 1 iterazione è anche più veloce dell'originale sulla stessa GPU (43,4 contro
+51,6 ms/token, a ×1,27 di perplexity). loopwise non propone un metodo nuovo (vedi [Prior art](#prior-art)): offre un
+solo adattatore che funziona su molte famiglie Hugging Face senza riscriverne il codice, e un probe che stima la
+perdita dopo il training prima di spendere ore di GPU. Sono singoli run, con una sola ricetta di training e un solo
+modello da 3B: dettagli nel [README in inglese](README.md#results).
+
 ```python
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
