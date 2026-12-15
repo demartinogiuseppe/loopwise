@@ -15,8 +15,9 @@ Everything here runs with frozen weights and no training, in minutes on a small 
    ``K*T == M``) is ranked by a cheap proxy (sum over the span of
    ``skip_dnll * dispersion``), then the best ones are really loopified (no training) and
    their perplexity, parameter count and speed are measured.
-5. **Verdict**: the untrained perplexity gap of the best candidate is mapped to a predicted
-   post-training gap with a log-linear fit on calibration points (real training runs).
+5. **Verdict**: the untrained perplexity gap of the best candidate and the fraction of parameters
+   it removes are mapped to a predicted post-training gap with a linear fit (in ln ppl) on
+   calibration points (real training runs), with a leave-one-out error as indicative range.
    It is an estimate: it is reliable to rule out bad candidates, not to guarantee good ones.
 """
 
@@ -268,35 +269,93 @@ def load_calibration(path: str | None) -> list[dict[str, Any]]:
         return json.load(f).get("points", [])
 
 
-def fit_calibration(points: list[dict[str, Any]]) -> tuple[float, float] | None:
-    """Least squares ``trained_dlogppl = a + b * untrained_dlogppl`` (b clamped to [0, 1])."""
+def _lstsq(rows: list[list[float]], ys: list[float]) -> list[float] | None:
+    """Ordinary least squares via the normal equations (tiny systems, no numpy needed)."""
+    n = len(rows[0])
+    A = [[sum(r[i] * r[j] for r in rows) for j in range(n)] + [sum(r[i] * y for r, y in zip(rows, ys))]
+         for i in range(n)]
+    for i in range(n):                                    # Gauss-Jordan with partial pivoting
+        piv = max(range(i, n), key=lambda k: abs(A[k][i]))
+        if abs(A[piv][i]) < 1e-9:
+            return None
+        A[i], A[piv] = A[piv], A[i]
+        for k in range(n):
+            if k != i:
+                f = A[k][i] / A[i][i]
+                A[k] = [u - f * v for u, v in zip(A[k], A[i])]
+    return [A[i][n] / A[i][i] for i in range(n)]
+
+
+MIN_POINTS_WITH_SAVING = 5  # below this the two-variable fit is not attempted
+
+
+def fit_calibration(points: list[dict[str, Any]]) -> tuple[float, ...] | None:
+    """Least-squares fit of the post-training gap (``trained_dlogppl``) on the calibration points.
+
+    With enough points that record ``param_saving`` (fraction of the model's parameters removed by
+    the loop), the fit is ``a + b * untrained_dlogppl + c * param_saving`` and returns ``(a, b, c)``.
+    The second term is what the untrained gap alone misses: the capacity removed is never fully
+    recovered by uptraining, even when the untrained loop already works well (Qwen2.5-3B P14C12:
+    small untrained gap, 20% of the parameters removed, ×1.19 after training). Otherwise it falls
+    back to ``a + b * untrained_dlogppl`` and returns ``(a, b)``. Slopes are kept non-negative.
+    """
     xs = [p["untrained_dlogppl"] for p in points]
     ys = [p["trained_dlogppl"] for p in points]
     if len(xs) < 2 or max(xs) - min(xs) < 1e-6:
         return None
+    if len(points) >= MIN_POINTS_WITH_SAVING and all("param_saving" in p for p in points):
+        sol = _lstsq([[1.0, p["untrained_dlogppl"], p["param_saving"]] for p in points], ys)
+        if sol is not None and sol[1] >= 0 and sol[2] >= 0:
+            return tuple(sol)
     mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
     b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
     b = min(max(b, 0.0), 1.0)
     return my - b * mx, b
 
 
+def predict_dlogppl(fit: tuple[float, ...], untrained_dlogppl: float, param_saving: float | None) -> float:
+    """Predicted post-training ``ln(ppl_loop / ppl_orig)`` (never negative)."""
+    y = fit[0] + fit[1] * untrained_dlogppl
+    if len(fit) > 2:
+        if param_saving is None:
+            raise ValueError("this calibration fit needs the candidate's param_saving")
+        y += fit[2] * param_saving
+    return max(y, 0.0)
+
+
+def calibration_error(points: list[dict[str, Any]]) -> float | None:
+    """Leave-one-out RMS error of the fit, in ln-ppl units (each point predicted by a fit on the others).
+
+    It is the honest uncertainty of a prediction: ``exp(±error)`` around the predicted ratio."""
+    errs = []
+    for i, p in enumerate(points):
+        fit = fit_calibration(points[:i] + points[i + 1:])
+        if fit is None or (len(fit) > 2 and "param_saving" not in p):
+            continue
+        errs.append(predict_dlogppl(fit, p["untrained_dlogppl"], p.get("param_saving")) - p["trained_dlogppl"])
+    return math.sqrt(sum(e * e for e in errs) / len(errs)) if len(errs) >= 3 else None
+
+
 EXTRAPOLATION_MARGIN = 0.5  # in untrained dlogppl units
 
 
-def verdict(best: dict[str, Any], fit: tuple[float, float] | None, cfg: ProbeConfig,
-            x_range: tuple[float, float] | None = None) -> dict[str, Any]:
+def verdict(best: dict[str, Any], fit: tuple[float, ...] | None, cfg: ProbeConfig,
+            x_range: tuple[float, float] | None = None, error: float | None = None) -> dict[str, Any]:
     """``x_range``: span of the calibration points. Far outside it the fit is an extrapolation:
-    below it the candidate is *promising* but no number is promised, above it it is still a bad sign."""
+    below it the candidate is *promising* but no number is promised, above it it is still a bad sign.
+    ``error``: leave-one-out error of the fit (ln units), turned into an indicative range."""
     x = best["untrained_dlogppl"]
+    none = {"predicted_trained_ppl_ratio": None, "predicted_range": None, "fit": fit}
     if fit is None:
-        return {"label": "indeterminato (nessuna calibrazione)", "predicted_trained_ppl_ratio": None, "fit": None}
-    a, b = fit
+        return {**none, "label": "indeterminato (nessuna calibrazione)"}
     if x_range is not None and x < x_range[0] - EXTRAPOLATION_MARGIN:
-        return {"label": "promettente (sotto la calibrazione)", "predicted_trained_ppl_ratio": None, "fit": fit}
-    pred = math.exp(max(a + b * x, 0.0))
+        return {**none, "label": "promettente (sotto la calibrazione)"}
+    y = predict_dlogppl(fit, x, best.get("param_saving"))
+    pred = math.exp(y)
+    rng = (math.exp(max(y - error, 0.0)), math.exp(y + error)) if error else None
     label = ("conviene" if pred <= cfg.good_ratio else
              "da provare" if pred <= cfg.maybe_ratio else "non conviene")
-    return {"label": label, "predicted_trained_ppl_ratio": pred, "fit": fit}
+    return {"label": label, "predicted_trained_ppl_ratio": pred, "predicted_range": rng, "fit": fit}
 
 
 # ---------------------------------------------------------------------------- driver
@@ -363,11 +422,13 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
 
     points = load_calibration(cfg.calibration)
     fit = fit_calibration(points)
+    err = calibration_error(points)
     xs = [pt["untrained_dlogppl"] for pt in points]
     x_range = (min(xs), max(xs)) if xs else None
     for c in chosen:
-        v = verdict(c, fit, cfg, x_range)
+        v = verdict(c, fit, cfg, x_range, err)
         c["predicted_trained_ppl_ratio"] = v["predicted_trained_ppl_ratio"]
+        c["predicted_range"] = v["predicted_range"]
         c["verdict"] = v["label"]
     # best = most parameters saved among the best verdict class, ties broken by untrained gap
     order = {"conviene": 0, "promettente (sotto la calibrazione)": 1, "da provare": 2,
@@ -388,6 +449,7 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
         "num_layers": N, "params": n_params, "base_ppl": math.exp(base_nll),
         "eval_tokens": sum(x.shape[1] for x in batches), "seconds": time.perf_counter() - t0,
         "probe_config": asdict(cfg), "calibration_fit": fit, "calibration_range": x_range,
+        "calibration_points": len(points), "calibration_loo_error": err,
         "layers": {**{k: v for k, v in stats.items() if k != "update_cosine"}, **abl,
                    "adjacent_update_cosine": [stats["update_cosine"][i][i + 1] for i in range(N - 1)]},
         "update_cosine": stats["update_cosine"],
@@ -407,7 +469,12 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
                 f"layer × {b['iters']} iterazioni (layer {b['prelude']}–{b['prelude'] + b['core_layers'] * b['iters'] - 1}"
                 f" in loop), {100 * b['param_saving']:.0f}% di parametri in meno.",
                 f"Perplexity originale {res['base_ppl']:.2f}, loop senza training {b['untrained_ppl']:.1f}"
-                + (f", dopo il training stimata ≈ {res['base_ppl'] * pr:.1f} (×{pr:.2f})." if pr else "."), ""]
+                + (f", dopo il training stimata ≈ {res['base_ppl'] * pr:.1f} (×{pr:.2f})." if pr else ".")]
+        rg = b.get("predicted_range")
+        if rg:
+            out += [f"Intervallo indicativo ×{rg[0]:.2f}–×{rg[1]:.2f} (errore leave-one-out della calibrazione, "
+                    f"{res.get('calibration_points', '?')} training reali)."]
+        out += [""]
         if b["verdict"].startswith("promettente"):
             lo = res["calibration_range"][0]
             out += [f"Il gap senza training (Δln ppl {b['untrained_dlogppl']:.2f}) è molto sotto i punti di calibrazione "

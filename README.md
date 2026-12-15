@@ -91,8 +91,9 @@ What this means, honestly:
   perplexity at 5 iterations, a much better trade-off than on the 0.5B (−21% for ×1.30). Run with 1 iteration
   it is also faster than the original on the same GPU (43.4 vs 51.6 ms/token) at ×1.27 perplexity.
 - The 1.5B run (P4C4 K10×2) cut much deeper (−27%) and lost much more (×1.76): it was not chosen with the probe.
-- The probe predicted ×1.08 for the 3B P14C12 K2×5 run before training; the measured ×1.19 shows that its
-  calibration (fitted on 0.5B and 1B runs) underestimates the loss on larger models.
+- The probe predicted ×1.08 for the 3B P14C12 K2×5 run before training; the measured ×1.19 showed that a fit on the
+  untrained gap alone underestimates the loss when a large share of the parameters is removed. The calibration now
+  also uses the fraction of parameters removed (see below); fitted without the 3B point it predicts ×1.17 for it.
 - Adaptive halting (`kl`, threshold 5e-2) gives almost the same perplexity with slightly fewer mean iterations
   (Qwen P8C10: 17.65 at 2.95 mean iterations) but does not make decoding faster on this GPU.
 - Perplexity is in-domain (trained and evaluated on Wikipedia text). Downstream benchmarks (`lm-eval`) have not
@@ -103,15 +104,27 @@ probe reports are written in Italian).
 
 ### Probe calibration
 
-The probe predicts the post-training perplexity ratio from the untrained one with a log-linear fit over real
-training runs ([`loopify/probe_calibration.json`](loopify/probe_calibration.json), 6 points: 5 Qwen2.5-0.5B,
-1 Llama-3.2-1B). Predictions made *before* the run vs measured: Llama P6C7 ×1.13 vs ×1.147, Qwen P5C9 ×1.286 vs
-×1.30, Qwen P7C9 ×1.155 vs ×1.156. Good for ranking and rejecting candidates; not a guarantee for other model
-families or sizes.
+The probe predicts the post-training perplexity ratio with a linear fit, in ln ppl, over real training runs
+([`loopify/probe_calibration.json`](loopify/probe_calibration.json), 7 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
+1 Qwen2.5-3B):
+
+`ln(ppl_trained / ppl_orig) ≈ a + b · ln(ppl_untrained / ppl_orig) + c · fraction of parameters removed`
+
+Currently a = −0.120, b = 0.069, c = 1.198. The untrained gap says how broken the loop is before training; the
+second term is the capacity that uptraining does not give back. With the untrained gap only (the previous fit) the
+3B run was predicted at ×1.08 and measured at ×1.19: its loop worked well untrained (small gap) but removed 20% of
+the parameters. With both terms, a fit that leaves the 3B point out predicts ×1.17 for it.
+
+Predictions made *before* each run vs measured, with the fit available at the time: Llama P6C7 ×1.13 vs ×1.147,
+Qwen P5C9 ×1.286 vs ×1.30, Qwen P7C9 ×1.155 vs ×1.156, Qwen 3B P14C12 ×1.08 vs ×1.19. Leave-one-out error of the
+current fit: ±0.11 in ln ppl (about ±12% on the ratio); the probe report shows this range next to each
+prediction. With 7 points, 3 parameters and only one model above 1B this is still provisional: good for ranking
+and rejecting candidates, not a guarantee for other families, larger models or different training recipes. Add a
+point (with `param_saving` from `probe.json`) after every real training run.
 
 ## What has been verified
 
-- **Unit tests** (`pytest`, 206 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
+- **Unit tests** (`pytest`, 229 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
   gemma, gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. They cover exact equivalence at 1 iteration, exact
   per-iteration KV cache vs full recompute, `generate()`, sliding window, more iterations at test time, LoRA (SVD
   reconstruction, gradients per iteration, Conv1D, `peft` on top), halting, save/load, distillation, resume,
@@ -175,7 +188,8 @@ accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --cod
 `scripts/probe.py` measures, with frozen weights, layer redundancy (angular distance, update norms, update
 similarity, weight dispersion) and tolerance (NLL increase when a layer is skipped or repeated), ranks all
 prelude/coda/core partitions, really loopifies the best ones (untrained) and turns their perplexity gap into a
-predicted post-training gap with the calibration fit. Verdict: `conviene` / `da provare` / `non conviene`
+predicted post-training gap with the calibration fit (untrained gap + fraction of parameters removed, with a
+leave-one-out range). Verdict: `conviene` / `da provare` / `non conviene`
 (worth it / worth trying / not worth it).
 
 ```bash

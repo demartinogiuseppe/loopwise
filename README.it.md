@@ -114,8 +114,10 @@ pena e quali layer conviene usare:
   proxy economico (Σ ΔNLL_skip × dispersione); le migliori per ogni T vengono davvero loopificate (senza training) e
   ne misura perplexity, parametri risparmiati, tempo e costo KV cache;
 - **verdetto** `conviene / da provare / non conviene`: il gap di perplexity senza training viene trasformato in un gap
-  previsto dopo il training con un fit log-lineare sui punti di `loopify/probe_calibration.json` (training reali).
-  Aggiungi un punto dopo ogni run per renderlo più affidabile. È una stima: scarta bene i cattivi candidati, non
+  previsto dopo il training con un fit lineare (in ln ppl) sui punti di `loopify/probe_calibration.json` (training
+  reali), che usa anche la frazione di parametri tolti: la capacità tolta l'uptraining non la restituisce tutta. Il
+  report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±12%). Aggiungi un
+  punto dopo ogni run (con `param_saving` da `probe.json`) per renderlo più affidabile. È una stima: scarta bene i cattivi candidati, non
   garantisce i buoni.
 
 ```bash
@@ -175,9 +177,11 @@ versione di riferimento, con la GPU usata per ciascun modello: Qwen2.5-0.5B e Ll
 da 8 GB, Qwen2.5-1.5B sulla T4 gratuita di Colab, Qwen2.5-3B sulla T4 gratuita di Kaggle. In breve: sui modelli
 piccoli il loop risparmia l'8–21% dei parametri con un aumento di perplexity del 4–30%; sul 3B risparmia il 19% con
 +19% di perplexity (12,47 contro 10,44 a 5 iterazioni) e, con una sola iterazione, è anche più veloce
-dell'originale (×1,27 di perplexity). Il probe aveva previsto ×1,08 per il 3B: sui modelli grandi sottostima.
+dell'originale (×1,27 di perplexity). Il probe aveva previsto ×1,08 per il 3B: il fit sul solo gap senza training sottostimava la perdita quando si toglie
+molta parte dei parametri. Ora il fit usa anche la frazione di parametri tolti e, senza il punto del 3B, per il 3B
+prevede ×1,17.
 
-Test: `pytest` (206 test, CPU, modelli tiny random di 11 famiglie).
+Test: `pytest` (229 test, CPU, modelli tiny random di 11 famiglie).
 
 ## Limiti noti
 

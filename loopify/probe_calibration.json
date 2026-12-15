@@ -1,5 +1,5 @@
 {
-  "note": "Points mapping the untrained loop gap (ln ppl_loop - ln ppl_orig, no training, no LoRA) to the gap after uptraining. untrained_dlogppl must be measured with scripts/probe.py defaults (WikiText-2 test, 16384 tokens, seq 512): pass the trained config with --extra and copy it from probe.json. Add a point after every real training run. Provisional: 6 points, two models (Qwen2.5-0.5B x5, Llama-3.2-1B x1).",
+  "note": "Points mapping the untrained loop gap (ln ppl_loop - ln ppl_orig, no training, no LoRA) and the fraction of parameters removed (param_saving) to the gap after uptraining. untrained_dlogppl and param_saving must be measured with scripts/probe.py defaults (WikiText-2 test, 16384 tokens, seq 512): pass the trained config with --extra and copy them from probe.json. Add a point after every real training run. Provisional: 7 points, three models (Qwen2.5-0.5B x5, Llama-3.2-1B x1, Qwen2.5-3B x1), all from the same family of recipes (1000-2000 steps of KD).",
   "points": [
     {
       "model": "Qwen/Qwen2.5-0.5B",
@@ -11,7 +11,8 @@
       "untrained_dlogppl": 4.876,
       "trained_dlogppl": 0.72,
       "source": "probe RTX 2070 SUPER fp16 2026-12-11 (--extra 4:4:4:4); trained: results/qwen_trained",
-      "orig_ppl_probe": 15.99
+      "orig_ppl_probe": 15.99,
+      "param_saving": 0.3622
     },
     {
       "model": "Qwen/Qwen2.5-0.5B",
@@ -23,7 +24,8 @@
       "untrained_dlogppl": 4.268,
       "trained_dlogppl": 0.402,
       "source": "probe RTX 2070 SUPER fp16 2026-12-11 (--extra 4:4:8:2); trained: results/qwen_v2",
-      "orig_ppl_probe": 15.99
+      "orig_ppl_probe": 15.99,
+      "param_saving": 0.2415
     },
     {
       "model": "Qwen/Qwen2.5-0.5B",
@@ -35,7 +37,8 @@
       "orig_ppl": 16.94,
       "untrained_dlogppl": 0.772,
       "trained_dlogppl": 0.092,
-      "source": "probe RTX 2070 SUPER 2026-12-11 (best candidate); trained 2026-12-12: results/qwen_p8c10 on PC (iters 3)"
+      "source": "probe RTX 2070 SUPER 2026-12-11 (best candidate); trained 2026-12-12: results/qwen_p8c10 on PC (iters 3)",
+      "param_saving": 0.1207
     },
     {
       "model": "meta-llama/Llama-3.2-1B",
@@ -47,7 +50,8 @@
       "orig_ppl": 13.23,
       "untrained_dlogppl": 1.147,
       "trained_dlogppl": 0.137,
-      "source": "probe 2026-12-11 (predicted x1.13 before this point was added); trained 2026-12-12: results/llama_p6c7 on PC (iters 3)"
+      "source": "probe 2026-12-11 (predicted x1.13 before this point was added); trained 2026-12-12: results/llama_p6c7 on PC (iters 3)",
+      "param_saving": 0.0984
     },
     {
       "model": "Qwen/Qwen2.5-0.5B",
@@ -59,7 +63,8 @@
       "orig_ppl": 16.94,
       "untrained_dlogppl": 2.097,
       "trained_dlogppl": 0.264,
-      "source": "probe RTX 2070 SUPER fp16 2026-12-13 (results/probe_qwen05_aggr, predicted x1.286 before this point was added); trained 2026-12-13: results/qwen_p5c9 on PC (iters 5)"
+      "source": "probe RTX 2070 SUPER fp16 2026-12-13 (results/probe_qwen05_aggr, predicted x1.286 before this point was added); trained 2026-12-13: results/qwen_p5c9 on PC (iters 5)",
+      "param_saving": 0.2415
     },
     {
       "model": "Qwen/Qwen2.5-0.5B",
@@ -71,7 +76,21 @@
       "orig_ppl": 16.94,
       "untrained_dlogppl": 1.269,
       "trained_dlogppl": 0.145,
-      "source": "probe RTX 2070 SUPER fp16 2026-12-13 (results/probe_qwen05_aggr, predicted x1.155 before this point was added); trained 2026-12-13: results/qwen_p7c9 on PC (iters 4)"
+      "source": "probe RTX 2070 SUPER fp16 2026-12-13 (results/probe_qwen05_aggr, predicted x1.155 before this point was added); trained 2026-12-13: results/qwen_p7c9 on PC (iters 4)",
+      "param_saving": 0.1811
+    },
+    {
+      "model": "Qwen/Qwen2.5-3B",
+      "config": "P14 C12 average K2x5",
+      "recipe": "KD + hidden-kd trajectory 1000 steps, LoRA r64 svd, batch 2 x accum 16, --loss-chunk 256 (notebooks/kaggle_train.py defaults)",
+      "untrained_ppl": 19.92,
+      "orig_ppl_probe": 9.68,
+      "trained_ppl": 12.47,
+      "orig_ppl": 10.44,
+      "untrained_dlogppl": 0.722,
+      "trained_dlogppl": 0.178,
+      "param_saving": 0.1998,
+      "source": "probe 2026-12-13 (results/probe_qwen3b_aggr, predicted x1.08 with the untrained-gap-only fit); trained 2026-12-14 on Kaggle T4: results/qwen3b_p14c12_kaggle (iters 5)"
     }
   ]
 }

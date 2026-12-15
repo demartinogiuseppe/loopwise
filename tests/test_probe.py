@@ -72,6 +72,32 @@ def test_fit_calibration():
     assert fit_calibration(pts[:1]) is None
 
 
+def test_fit_calibration_with_param_saving():
+    from loopify.probe import calibration_error, predict_dlogppl
+    # exact plane y = 0.05 + 0.1 x + 0.5 s: the fit must recover it and the leave-one-out error is ~0
+    raw = [(0.5, 0.1), (1.0, 0.2), (2.0, 0.15), (3.0, 0.3), (4.0, 0.25), (0.8, 0.35)]
+    pts = [{"untrained_dlogppl": x, "param_saving": s, "trained_dlogppl": 0.05 + 0.1 * x + 0.5 * s} for x, s in raw]
+    fit = fit_calibration(pts)
+    assert len(fit) == 3 and all(math.isclose(u, v, abs_tol=1e-9) for u, v in zip(fit, (0.05, 0.1, 0.5)))
+    assert calibration_error(pts) < 1e-9
+    assert math.isclose(predict_dlogppl(fit, 1.0, 0.2), 0.25)
+    # too few points, or a point without param_saving: back to the one-variable fit
+    assert len(fit_calibration(pts[:4])) == 2
+    assert len(fit_calibration(pts[:5] + [{"untrained_dlogppl": 1.5, "trained_dlogppl": 0.3}])) == 2
+
+
+def test_shipped_calibration_covers_large_model():
+    """The shipped calibration must not repeat the 3B miss: held out, the 3B point is predicted within 5%."""
+    from loopify.probe import DEFAULT_CALIBRATION, load_calibration, predict_dlogppl
+    pts = load_calibration(DEFAULT_CALIBRATION)
+    big = [p for p in pts if "3B" in p["model"]]
+    assert big and all("param_saving" in p for p in pts)
+    for p in big:
+        fit = fit_calibration([q for q in pts if q is not p])
+        assert len(fit) == 3
+        assert abs(predict_dlogppl(fit, p["untrained_dlogppl"], p["param_saving"]) - p["trained_dlogppl"]) < 0.05
+
+
 def test_probe_end_to_end():
     m = make_model("llama")
     ids = torch.randint(0, 128, (1, 128), generator=torch.Generator().manual_seed(0))
@@ -91,3 +117,7 @@ def test_verdict_below_calibration_is_not_a_number():
     assert v["label"].startswith("promettente") and v["predicted_trained_ppl_ratio"] is None
     v = verdict({"untrained_dlogppl": 4.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))
     assert v["label"] in ("conviene", "da provare") and v["predicted_trained_ppl_ratio"] is not None
+    assert v["predicted_range"] is None
+    v = verdict({"untrained_dlogppl": 4.5, "param_saving": 0.2}, (-0.1, 0.07, 1.2), ProbeConfig(), (0.7, 4.9), 0.1)
+    lo, hi = v["predicted_range"]
+    assert lo < v["predicted_trained_ppl_ratio"] < hi and math.isclose(hi / v["predicted_trained_ppl_ratio"], math.exp(0.1))
