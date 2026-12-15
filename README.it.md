@@ -6,18 +6,21 @@ Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 tr
 **looped transformer** (profondità ricorrente con pesi condivisi): *prelude* → *core ricorrente* × T → *coda*.
 
 ```python
+import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from loopwise import to_looped, LoopConfig, LoopLoraConfig, HaltingConfig
 
-base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
+device = "cuda" if torch.cuda.is_available() else "cpu"
+base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16").to(device)
 model = to_looped(base, LoopConfig(
     prelude=8, coda=10, core_layers=2, core_init="average", max_iters=3,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
     halting=HaltingConfig("kl", threshold=5e-2),
 ))
 tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
-ids = tok("The capital of France is", return_tensors="pt")
+ids = tok("The capital of France is", return_tensors="pt").to(device)
 out = model.generate(**ids, max_new_tokens=20, num_iters=3)   # le iterazioni si possono cambiare a test-time
+print(tok.decode(out[0], skip_special_tokens=True))             # loop non addestrato: testo ripetitivo
 print(model.loop_stats["iterations"])                          # iterazioni per token, ultimo forward
 model.save_pretrained("qwen-loop", adapter_only=True)
 ```
@@ -48,6 +51,14 @@ pytest                               # facoltativo, circa 15 s su CPU
 Requisiti: Python ≥ 3.10, `torch`, `transformers >= 5` (sviluppato e testato con 5.27), `safetensors`,
 `huggingface_hub`. Gli script scaricano modelli e WikiText dall'Hugging Face Hub; i modelli gated (Llama) richiedono
 `HF_TOKEN`.
+
+**GPU:** su Windows `pip` installa un `torch` solo CPU e tutto gira sulla CPU senza avvisi. Controlla con
+`python -c "import torch; print(torch.cuda.is_available())"`. Installa torch CUDA da
+[pytorch.org](https://pytorch.org/get-started/locally/) **prima** di loopwise; se c'è già la versione CPU, pip
+risponde "Requirement already satisfied", quindi indica la versione, ad esempio
+`pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` (provato su RTX 2070 SUPER,
+Windows). L'avviso di `save_pretrained(..., adapter_only=True)` sui pesi del core non salvati è innocuo se non hai
+allenato il core (`--train-core`).
 
 L'adattatore addestrato per Qwen2.5-0.5B (P8 C10, K2×3) descritto nel README in inglese **non è ancora
 pubblicato**: per ora allena il tuo e caricalo con `LoopedModel.from_pretrained("<cartella>")`.
@@ -154,7 +165,10 @@ python scripts/probe.py --smoke   # modello random minuscolo, CPU, nessun downlo
 ```
 
 Se il gap senza training è molto sotto il punto di calibrazione più piccolo, il verdetto è
-`promettente (sotto la calibrazione)` e non viene data una stima numerica. Anche gli altri script hanno un
+`promettente (sotto la calibrazione)` e non viene data una stima numerica. Il risparmio di parametri del probe conta
+solo gli strati tolti, non i parametri LoRA e di injection aggiunti per il training: per Qwen P8C10 il probe dice
+12%, la tabella dei risultati −10% con LoRA r=64. L'avviso "Token indices sequence length is longer..." durante
+la tokenizzazione di WikiText è innocuo. Anche gli altri script hanno un
 `--smoke` senza download: `accelerate launch scripts/uptrain.py --smoke --output /tmp/smoke`,
 `python scripts/evaluate.py --smoke`, `python scripts/unroll.py --smoke --out /tmp/smoke-unrolled`.
 

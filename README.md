@@ -13,23 +13,27 @@ Hugging Face checkpoint (usable with llama.cpp / GGUF).
 > [What has been verified](#what-has-been-verified) and [Limitations](#limitations) before relying on it.
 
 ```python
+import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from loopwise import to_looped, LoopConfig, LoopLoraConfig, HaltingConfig
 
-base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
+device = "cuda" if torch.cuda.is_available() else "cpu"
+base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16").to(device)
 model = to_looped(base, LoopConfig(
     prelude=8, coda=10, core_layers=2, core_init="average", max_iters=3,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
     halting=HaltingConfig("kl", threshold=5e-2),
 ))
 tok = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
-ids = tok("The capital of France is", return_tensors="pt")
+ids = tok("The capital of France is", return_tensors="pt").to(device)
 out = model.generate(**ids, max_new_tokens=20, num_iters=3)   # iterations can change at test time
+print(tok.decode(out[0], skip_special_tokens=True))             # untrained loop: repetitive text, see below
 print(model.loop_stats["iterations"])                          # iterations per token, last forward call
 model.save_pretrained("qwen-loop", adapter_only=True)
 ```
 
-An untrained loop is much worse than the original model: it has to be **uptrained** (distilled from the original,
+`save_pretrained(..., adapter_only=True)` warns that the core weights are not stored: harmless unless you trained
+the core (`--train-core`). An untrained loop is much worse than the original model: it has to be **uptrained** (distilled from the original,
 see [Training](#training-uptraining)) or loaded from a trained adapter.
 
 ## Install
@@ -53,6 +57,13 @@ pytest                               # optional, about 15 s on CPU
 
 Python ≥ 3.10, `torch`, `transformers >= 5` (developed and tested with 5.27), `safetensors`, `huggingface_hub`.
 The scripts download models and WikiText from the Hugging Face Hub; gated models (Llama) need `HF_TOKEN`.
+
+**GPU:** on Windows (and wherever PyPI only has CPU wheels) `pip` installs a CPU-only `torch` and everything runs
+on the CPU without any warning. Check with `python -c "import torch; print(torch.cuda.is_available())"`. Install the
+CUDA build of torch from [pytorch.org](https://pytorch.org/get-started/locally/) **before** loopwise; if a CPU
+build is already there, pip answers "Requirement already satisfied", so name the version explicitly, e.g.
+`pip install torch==2.14.1+cu126 --index-url https://download.pytorch.org/whl/cu126` (tested on an RTX 2070
+SUPER, Windows).
 
 ## Pretrained adapter
 
@@ -211,7 +222,10 @@ predicted post-training gap with the calibration fit (untrained gap + fraction o
 leave-one-out range). Verdict: `conviene` / `da provare` / `non conviene`
 (worth it / worth trying / not worth it); `promettente (sotto la calibrazione)` (promising, below the
 calibrated range) when the untrained gap is well below the smallest calibration point, so no number is predicted.
-The report (`probe.md`) is written in Italian.
+The report (`probe.md`) is written in Italian. Its parameter saving counts only the
+layers removed, not the LoRA and injection parameters added for training, so it is a little higher than in the
+results table (Qwen P8C10: 12% in the probe, −10% in the table with LoRA r=64). The warning "Token indices sequence
+length is longer than the specified maximum" while tokenising WikiText is harmless.
 
 ```bash
 python scripts/probe.py --model Qwen/Qwen2.5-0.5B --fp16 --out results/probe_qwen05
