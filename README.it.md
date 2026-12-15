@@ -46,8 +46,10 @@ addestrato e valutato solo su Qwen2.5-0.5B, 1.5B, 3B e Llama-3.2-1B.
 Solo la libreria (`to_looped`, `LoopedModel`, `loopwise.probe`, `loopwise.unroll`):
 
 ```bash
-pip install git+https://github.com/demartinogiuseppe/loopwise
+pip install loopwise
 ```
+
+Ultima versione in sviluppo: `pip install git+https://github.com/demartinogiuseppe/loopwise`.
 
 Gli script usati più sotto (`scripts/probe.py`, `uptrain.py`, `evaluate.py`, `unroll.py`, `sweep_init.py`) non
 vengono installati da pip: clona il repository e lanciali dalla sua cartella.
