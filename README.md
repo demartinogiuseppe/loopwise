@@ -362,14 +362,6 @@ Training stops on its own before Kaggle's 12-hour limit and the job always ends 
 to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
 resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hours including evaluation).
 
-## Former name: loopify
-
-During development, before its first public release, the library was called `loopify`. The name *loopwise* says
-what it is for: loop with judgement, measure with the probe whether looping a model pays off, then convert it.
-Saved adapters, full models and training checkpoints contain no package name, so files made under the old name load
-unchanged; code has to import `loopwise` (`to_looped` replaces the old `loopify()` function). Old unrolled exports
-contain a `loopify_unroll.json` report instead of `loopwise_unroll.json`.
-
 ## License
 
 Apache License 2.0, see [LICENSE](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE). Trained adapters are derived from their base models and are also
