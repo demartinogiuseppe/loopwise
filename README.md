@@ -41,15 +41,15 @@ see [Training](#training-uptraining)) or loaded from a trained adapter.
 Library only (`to_looped`, `LoopedModel`, `loopwise.probe`, `loopwise.unroll`):
 
 ```bash
-pip install git+https://github.com/demartinogiuseppe/transformer-loopify
+pip install git+https://github.com/demartinogiuseppe/loopwise
 ```
 
 The command-line scripts used below (`scripts/probe.py`, `uptrain.py`, `evaluate.py`, `unroll.py`,
 `sweep_init.py`) are not installed by pip: clone the repository and run them from its folder.
 
 ```bash
-git clone https://github.com/demartinogiuseppe/transformer-loopify
-cd transformer-loopify
+git clone https://github.com/demartinogiuseppe/loopwise
+cd loopwise
 pip install -e ".[train,eval,dev]"   # [train] accelerate, datasets; [eval] datasets, lm-eval; [dev] pytest, peft
 python scripts/probe.py --smoke      # tiny random model on CPU, no download: checks the install
 pytest                               # optional, about 15 s on CPU
@@ -343,7 +343,7 @@ with checkpoints, logs and results on Google Drive (`MyDrive/loopwise/<RUN_NAME>
 the notebook and run all: training resumes from the last checkpoint (`--save-every`/`--resume`) and finished steps
 are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is needed (fine-grained token,
 read-only contents of this repository); `HF_TOKEN` only for gated models.
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopwise_colab.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/loopwise/blob/main/notebooks/loopwise_colab.ipynb)
 
 ## Kaggle
 

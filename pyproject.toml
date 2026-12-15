@@ -21,8 +21,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/demartinogiuseppe/transformer-loopify"
-Issues = "https://github.com/demartinogiuseppe/transformer-loopify/issues"
+Homepage = "https://github.com/demartinogiuseppe/loopwise"
+Issues = "https://github.com/demartinogiuseppe/loopwise/issues"
 
 [project.optional-dependencies]
 train = ["accelerate", "datasets"]
