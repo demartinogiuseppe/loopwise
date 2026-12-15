@@ -170,11 +170,12 @@ python scripts/unroll.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p
 
 ## Risultati
 
-I risultati misurati (Qwen2.5-0.5B e Llama-3.2-1B su una RTX 2070 SUPER da 8 GB), lo stato di verifica e i limiti
-sono nel [README in inglese](README.md#results), che è la versione di riferimento. In breve: con il loop si
-risparmia il 9–21% dei parametri a fronte di un aumento di perplexity del 4–30%, ma il modello in loop **non è più
-veloce** dell'originale (più iterazioni = più calcolo). Su modelli più grandi di 1B le stime del probe sono
-un'estrapolazione non ancora confermata da un addestramento.
+I risultati misurati, lo stato di verifica e i limiti sono nel [README in inglese](README.md#results), che è la
+versione di riferimento, con la GPU usata per ciascun modello: Qwen2.5-0.5B e Llama-3.2-1B su una RTX 2070 SUPER
+da 8 GB, Qwen2.5-1.5B sulla T4 gratuita di Colab, Qwen2.5-3B sulla T4 gratuita di Kaggle. In breve: sui modelli
+piccoli il loop risparmia l'8–21% dei parametri con un aumento di perplexity del 4–30%; sul 3B risparmia il 19% con
++19% di perplexity (12,47 contro 10,44 a 5 iterazioni) e, con una sola iterazione, è anche più veloce
+dell'originale (×1,27 di perplexity). Il probe aveva previsto ×1,08 per il 3B: sui modelli grandi sottostima.
 
 Test: `pytest` (206 test, CPU, modelli tiny random di 11 famiglie).
 
