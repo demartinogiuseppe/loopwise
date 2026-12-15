@@ -49,8 +49,10 @@ see [Training](#training-uptraining)) or loaded from a trained adapter.
 Library only (`to_looped`, `LoopedModel`, `loopwise.probe`, `loopwise.unroll`):
 
 ```bash
-pip install git+https://github.com/demartinogiuseppe/loopwise
+pip install loopwise
 ```
+
+Latest development version: `pip install git+https://github.com/demartinogiuseppe/loopwise`.
 
 The command-line scripts used below (`scripts/probe.py`, `uptrain.py`, `evaluate.py`, `unroll.py`,
 `sweep_init.py`) are not installed by pip: clone the repository and run them from its folder.
