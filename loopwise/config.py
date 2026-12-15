@@ -1,4 +1,4 @@
-"""Configuration objects for loopify."""
+"""Configuration objects for loopwise."""
 
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ class LoopConfig:
     bptt_k: int | None = None  # truncated BPTT: backprop only through the last k iterations
     halting: HaltingConfig | None = None
     lora: LoopLoraConfig | None = None
-    # filled by loopify(): bookkeeping needed to rebuild the model
+    # filled by to_looped(): bookkeeping needed to rebuild the model
     base_model_name_or_path: str | None = None
     original_num_layers: int | None = None
     architecture: str | None = None

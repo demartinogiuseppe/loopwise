@@ -19,7 +19,7 @@ import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from loopify import LoopConfig, LoopLoraConfig, loopify  # noqa: E402
+from loopwise import LoopConfig, LoopLoraConfig, to_looped  # noqa: E402
 
 
 @torch.no_grad()
@@ -62,7 +62,7 @@ def main():
         cfg = LoopConfig(prelude=args.prelude, coda=args.coda, core_layers=int(k), core_init=init,
                          max_iters=int(t),
                          lora=LoopLoraConfig(r=int(r), alpha=2 * int(r), init="svd") if int(r) > 0 else None)
-        m = loopify(base, cfg).to(dev, dtype).eval()
+        m = to_looped(base, cfg).to(dev, dtype).eval()
         n_params = sum(p.numel() for p in m.parameters())
         results[name] = {"ppl": ppl(m, ids, args.seq_len, dev), "params_M": n_params / 1e6, **vars(cfg) | {"lora": r}}
         print(name, json.dumps({k: results[name][k] for k in ("ppl", "params_M")}), flush=True)

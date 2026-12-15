@@ -1,4 +1,4 @@
-# loopify
+# loopwise
 
 *[Versione italiana](README.it.md)*
 
@@ -14,10 +14,10 @@ Hugging Face checkpoint (usable with llama.cpp / GGUF).
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from loopify import loopify, LoopConfig, LoopLoraConfig, HaltingConfig
+from loopwise import to_looped, LoopConfig, LoopLoraConfig, HaltingConfig
 
 base = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B", dtype="bfloat16")
-model = loopify(base, LoopConfig(
+model = to_looped(base, LoopConfig(
     prelude=8, coda=10, core_layers=2, core_init="average", max_iters=3,
     lora=LoopLoraConfig(r=64, mode="per_iteration", init="svd"),
     halting=HaltingConfig("kl", threshold=5e-2),
@@ -47,7 +47,7 @@ A loop adapter trained for Qwen2.5-0.5B (P8 C10, core 2 layers × 3 iterations, 
 original base model:
 
 ```python
-from loopify import LoopedModel
+from loopwise import LoopedModel
 model = LoopedModel.from_pretrained("<adapter repo or local folder>")   # downloads Qwen/Qwen2.5-0.5B as base
 ```
 
@@ -105,7 +105,7 @@ probe reports are written in Italian).
 ### Probe calibration
 
 The probe predicts the post-training perplexity ratio with a linear fit, in ln ppl, over real training runs
-([`loopify/probe_calibration.json`](loopify/probe_calibration.json), 7 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
+([`loopwise/probe_calibration.json`](loopwise/probe_calibration.json), 7 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
 1 Qwen2.5-3B):
 
 `ln(ppl_trained / ppl_orig) ≈ a + b · ln(ppl_untrained / ppl_orig) + c · fraction of parameters removed`
@@ -124,7 +124,7 @@ point (with `param_saving` from `probe.json`) after every real training run.
 
 ## What has been verified
 
-- **Unit tests** (`pytest`, 229 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
+- **Unit tests** (`pytest`, 231 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
   gemma, gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. They cover exact equivalence at 1 iteration, exact
   per-iteration KV cache vs full recompute, `generate()`, sliding window, more iterations at test time, LoRA (SVD
   reconstruction, gradients per iteration, Conv1D, `peft` on top), halting, save/load, distillation, resume,
@@ -143,7 +143,7 @@ point (with `param_saving` from `probe.json`) after every real training run.
 
 No re-implementation of any model's forward and no global monkey-patching.
 
-1. **Architecture discovery** (`loopify/registry.py`). A registry maps `model_type` → path of the decoder stack
+1. **Architecture discovery** (`loopwise/registry.py`). A registry maps `model_type` → path of the decoder stack
    and final norm (Llama, Mistral, Qwen2/3, Gemma 1/2/3, Phi, Phi-3, GPT-2, GPT-NeoX, OLMo, Granite, ...). For
    unregistered models a heuristic finds the largest homogeneous `ModuleList` of length `num_hidden_layers` and the
    final norm. New families: `register_architecture(ArchitectureSpec(...), "my_type")`.
@@ -210,8 +210,8 @@ python scripts/evaluate.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop
 
 ## Unrolled export (plain Hugging Face model)
 
-`scripts/unroll.py` (API: `loopify.unroll`) expands the core into `K*T` real layers, one per iteration, each with
-its iteration's LoRA merged. The result loads with `AutoModelForCausalLM.from_pretrained` without loopify and can
+`scripts/unroll.py` (API: `loopwise.unroll`) expands the core into `K*T` real layers, one per iteration, each with
+its iteration's LoRA merged. The result loads with `AutoModelForCausalLM.from_pretrained` without loopwise and can
 be converted to GGUF with llama.cpp.
 
 - It is **as large as an un-looped model** with `P + K*T + C` layers (for Qwen P8C10 K2×3: 24 layers, the same as
@@ -244,14 +244,14 @@ python scripts/unroll.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p
 - Geiping et al. 2025, *Scaling up Test-Time Compute with Latent Reasoning* (prelude/core/coda, input injection,
   shared cache).
 
-loopify works on any HF decoder-only model without rewriting its forward, offers exact per-iteration and shared
+loopwise works on any HF decoder-only model without rewriting its forward, offers exact per-iteration and shared
 caches, pluggable halting that keeps batching dense, an SVD init that reconstructs the original model, a
 no-training probe and an exact unrolled export.
 
 ## Layout
 
 ```
-loopify/  config.py registry.py core.py model.py modules.py halting.py training.py probe.py unroll.py
+loopwise/  config.py registry.py core.py model.py modules.py halting.py training.py probe.py unroll.py
 scripts/  uptrain.py evaluate.py probe.py unroll.py sweep_init.py
 tests/    pytest suite (CPU, tiny random models)
 results/  measured runs and probe reports
@@ -259,21 +259,29 @@ results/  measured runs and probe reports
 
 ## Google Colab
 
-`notebooks/loopify_colab.ipynb` runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
-with checkpoints, logs and results on Google Drive (`MyDrive/loopify/<RUN_NAME>/`). If the session closes, reopen
+`notebooks/loopwise_colab.ipynb` runs `sweep_init.py`, `uptrain.py` and `evaluate.py` on a Colab GPU (T4 16 GB),
+with checkpoints, logs and results on Google Drive (`MyDrive/loopwise/<RUN_NAME>/`). If the session closes, reopen
 the notebook and run all: training resumes from the last checkpoint (`--save-every`/`--resume`) and finished steps
 are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is needed (fine-grained token,
 read-only contents of this repository); `HF_TOKEN` only for gated models.
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopify_colab.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopwise_colab.ipynb)
 
 ## Kaggle
 
-`notebooks/loopify_kaggle.ipynb` is one cell that clones the repository (Kaggle secret `GITHUB_TOKEN`, passed to
+`notebooks/loopwise_kaggle.ipynb` is one cell that clones the repository (Kaggle secret `GITHUB_TOKEN`, passed to
 git through the environment so it never appears in logs) and runs `notebooks/kaggle_train.py`: training and
 evaluation as a background "Save & Run All" job on a free T4, everything written to `/kaggle/working/<run>/`.
 Training stops on its own before Kaggle's 12-hour limit and the job always ends normally, so the output is kept;
 to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
 resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hours including evaluation).
+
+## Former name: loopify
+
+Until v0.1.0 the library was called `loopify`. The name *loopwise* says what it is for: loop with judgement,
+measure with the probe whether looping a model pays off, then convert it. Old code keeps working:
+`import loopify` is an alias of `loopwise` (it prints a `FutureWarning`) and `loopwise.loopify` is the old name of
+`loopwise.to_looped`. Saved adapters, full models and training checkpoints contain no package name and load
+unchanged. Unrolled exports now write `loopwise_unroll.json` (old exports have `loopify_unroll.json`, only a report).
 
 ## License
 

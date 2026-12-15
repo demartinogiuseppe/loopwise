@@ -6,8 +6,8 @@ import torch
 from transformers import AutoModelForCausalLM
 
 from conftest import ALL_FAMILIES, make_model
-from loopify import LoopConfig, LoopLoraConfig, loopify
-from loopify.unroll import _injection_dropped, compare, save_unrolled, size_report, unroll
+from loopwise import LoopConfig, LoopLoraConfig, to_looped
+from loopwise.unroll import _injection_dropped, compare, save_unrolled, size_report, unroll
 
 
 def _randomize_lora(looped, seed=0):
@@ -21,7 +21,7 @@ def _randomize_lora(looped, seed=0):
 def _looped(family, injection="none", mode="both", T=3, **kw):
     cfg = LoopConfig(prelude=1, coda=2, core_layers=2, core_init="average", max_iters=T, injection=injection,
                      lora=LoopLoraConfig(r=4, mode=mode, init="zeros") if mode else None, **kw)
-    looped = loopify(make_model(family), cfg)
+    looped = to_looped(make_model(family), cfg)
     if mode:
         _randomize_lora(looped)
     return looped
@@ -65,7 +65,7 @@ def test_lora_modes(mode, tokens):
         assert not torch.equal(w[0], w[1])
 
 
-def test_save_and_load_without_loopify(tmp_path, tokens):
+def test_save_and_load_without_loopwise(tmp_path, tokens):
     looped = _looped("qwen2")
     info = save_unrolled(looped, tmp_path / "out", check_ids=tokens)
     assert info["check"]["max_abs_logit_diff"] < 1e-3
@@ -108,7 +108,7 @@ def test_add_injection_and_halting_rules():
     with pytest.raises(ValueError):
         unroll(looped)
     unroll(looped, injection_policy="drop")
-    from loopify import HaltingConfig
+    from loopwise import HaltingConfig
     looped = _looped("llama", halting=HaltingConfig(criterion="kl", threshold=1e-2))
     assert any("halting" in n for n in unroll(looped).unroll_notes)
 

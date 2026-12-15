@@ -1,25 +1,23 @@
-"""loopify: turn any HF decoder-only LM into a looped (recurrent-depth) transformer."""
+"""Old name of :mod:`loopwise`, kept so that code written before the rename keeps working.
 
-from .config import HaltingConfig, LoopConfig, LoopLoraConfig
-from .halting import Halting, register_halting
-from .model import LoopedModel, loopify
-from .probe import ProbeConfig, probe
-from .registry import ArchitectureSpec, register_architecture, registered_model_types, resolve_architecture
+``import loopify`` / ``from loopify.model import ...`` resolve to the same module objects as
+``loopwise`` / ``loopwise.model``: classes, registries and saved-file names are shared, not copied.
+New code should import :mod:`loopwise`.
+"""
 
-__all__ = [
-    "ArchitectureSpec",
-    "Halting",
-    "HaltingConfig",
-    "LoopConfig",
-    "LoopLoraConfig",
-    "LoopedModel",
-    "ProbeConfig",
-    "loopify",
-    "probe",
-    "register_architecture",
-    "register_halting",
-    "registered_model_types",
-    "resolve_architecture",
-]
+import importlib
+import sys
+import warnings
 
-__version__ = "0.1.0"
+from loopwise import *  # noqa: F401,F403
+from loopwise import __all__, __version__, loopify  # noqa: F401
+
+warnings.warn("the 'loopify' package was renamed to 'loopwise': use 'import loopwise' "
+              "(and loopwise.to_looped instead of loopify.loopify)", FutureWarning, stacklevel=2)
+
+_SUBMODULES = ("config", "core", "halting", "model", "modules", "probe", "registry", "training", "unroll")
+for _name in _SUBMODULES:
+    _mod = importlib.import_module(f"loopwise.{_name}")
+    sys.modules[f"{__name__}.{_name}"] = _mod
+    globals()[_name] = _mod
+del _name, _mod

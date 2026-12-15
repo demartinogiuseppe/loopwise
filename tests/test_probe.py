@@ -4,7 +4,7 @@ import math
 import torch
 
 from conftest import make_model
-from loopify.probe import (ProbeConfig, evaluate_candidate, fit_calibration, group_dispersion,
+from loopwise.probe import (ProbeConfig, evaluate_candidate, fit_calibration, group_dispersion,
                            layer_ablations, make_batches, mean_nll, probe, report_markdown, weight_distances)
 
 
@@ -73,7 +73,7 @@ def test_fit_calibration():
 
 
 def test_fit_calibration_with_param_saving():
-    from loopify.probe import calibration_error, predict_dlogppl
+    from loopwise.probe import calibration_error, predict_dlogppl
     # exact plane y = 0.05 + 0.1 x + 0.5 s: the fit must recover it and the leave-one-out error is ~0
     raw = [(0.5, 0.1), (1.0, 0.2), (2.0, 0.15), (3.0, 0.3), (4.0, 0.25), (0.8, 0.35)]
     pts = [{"untrained_dlogppl": x, "param_saving": s, "trained_dlogppl": 0.05 + 0.1 * x + 0.5 * s} for x, s in raw]
@@ -88,7 +88,7 @@ def test_fit_calibration_with_param_saving():
 
 def test_shipped_calibration_covers_large_model():
     """The shipped calibration must not repeat the 3B miss: held out, the 3B point is predicted within 5%."""
-    from loopify.probe import DEFAULT_CALIBRATION, load_calibration, predict_dlogppl
+    from loopwise.probe import DEFAULT_CALIBRATION, load_calibration, predict_dlogppl
     pts = load_calibration(DEFAULT_CALIBRATION)
     big = [p for p in pts if "3B" in p["model"]]
     assert big and all("param_saving" in p for p in pts)
@@ -112,7 +112,7 @@ def test_probe_end_to_end():
 
 
 def test_verdict_below_calibration_is_not_a_number():
-    from loopify.probe import verdict
+    from loopwise.probe import verdict
     v = verdict({"untrained_dlogppl": 0.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))
     assert v["label"].startswith("promettente") and v["predicted_trained_ppl_ratio"] is None
     v = verdict({"untrained_dlogppl": 4.5}, (-1.6, 0.47), ProbeConfig(), (4.3, 4.9))

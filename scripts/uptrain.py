@@ -31,8 +31,8 @@ import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from loopify import HaltingConfig, LoopConfig, LoopLoraConfig, loopify  # noqa: E402
-from loopify.training import UptrainConfig, uptrain_step  # noqa: E402
+from loopwise import HaltingConfig, LoopConfig, LoopLoraConfig, to_looped  # noqa: E402
+from loopwise.training import UptrainConfig, uptrain_step  # noqa: E402
 
 
 def parse() -> argparse.Namespace:
@@ -127,8 +127,8 @@ def batches(args, tokenizer):
 def shared_teacher(base):
     """A frozen copy of ``base`` whose parameters and buffers are the *same tensors* (no extra memory).
 
-    Must be called before ``loopify`` (which changes the decoder stack and config of ``base`` in place).
-    Safe because the base weights stay frozen: loopify builds the core from new tensors (average) or
+    Must be called before ``to_looped`` (which changes the decoder stack and config of ``base`` in place).
+    Safe because the base weights stay frozen: loopwise builds the core from new tensors (average) or
     wraps the original layers without changing their weights, and only LoRA/injection/halting train.
     With ``--train-core`` the core weights would change, so a separate teacher is loaded instead.
     """
@@ -164,7 +164,7 @@ def build_models(args, device=None):
                                    num_hidden_layers=8, num_attention_heads=4, num_key_value_heads=2)
         torch.manual_seed(args.seed)
         teacher = AutoModelForCausalLM.from_config(cfg)
-        # own config copy: loopify edits the student's config in place (num_hidden_layers), which would
+        # own config copy: loopwise edits the student's config in place (num_hidden_layers), which would
         # otherwise also truncate the teacher
         student_base = AutoModelForCausalLM.from_config(copy.deepcopy(cfg))
         student_base.load_state_dict(teacher.state_dict())
@@ -194,11 +194,11 @@ def build_models(args, device=None):
         halting=HaltingConfig(args.halting) if args.halting != "none" else None,
         base_model_name_or_path=None if args.smoke else args.model,
     )
-    student = loopify(student_base, lcfg)
+    student = to_looped(student_base, lcfg)
     student.freeze_base(train_core=args.train_core)
     if args.init_from:
         from safetensors.torch import load_file
-        from loopify.model import ADAPTER_NAME, WEIGHTS_NAME
+        from loopwise.model import ADAPTER_NAME, WEIGHTS_NAME
         path = os.path.join(args.init_from, ADAPTER_NAME)
         sd = load_file(path if os.path.exists(path) else os.path.join(args.init_from, WEIGHTS_NAME))
         own = dict(student.named_parameters())
