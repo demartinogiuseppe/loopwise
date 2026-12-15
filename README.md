@@ -56,18 +56,30 @@ downloaded; the base model comes from `base_model_name_or_path` in `loop_config.
 
 ## Results
 
-All numbers: WikiText-2 test perplexity (100k tokens, seq 512), fp16 on one RTX 2070 SUPER (8 GB). Training:
-distillation from the original model (logit KD + hidden-state trajectory KD + 0.1 LM loss), LoRA r=64 per
-iteration, WikiText-103 train, batch 32 × 512 tokens. Only the loop parameters were trained (core frozen).
+All numbers: WikiText-2 test perplexity (100k tokens, seq 512), fp16. Training: distillation from the original
+model (logit KD + hidden-state trajectory KD + 0.1 LM loss), LoRA r=64 per iteration, WikiText-103 train, batch
+32 × 512 tokens. Only the loop parameters were trained (core frozen). The GPU column says where each model was
+trained and evaluated (ms/token is only comparable within the same GPU):
 
-| model | config (prelude / coda / core K×T) | steps | params | ppl | ms/token |
-|---|---|---|---|---|---|
-| Qwen2.5-0.5B original | 24 layers | – | 494.0M | 16.94 | 34 |
-| Qwen2.5-0.5B looped | P8 C10 K2×3 | 1000 + 4000 | 444.8M (−10%) | **17.61** (×1.04) | 41 |
-| Qwen2.5-0.5B looped | P7 C9 K2×4 | 2000 | 417.9M (−15%) | 19.58 (×1.16) | 45 |
-| Qwen2.5-0.5B looped | P5 C9 K2×5 | 1500 | 391.0M (−21%) | 22.05 (×1.30) | 47 |
-| Llama-3.2-1B original | 16 layers | – | 1235.8M | 13.23 | 24 |
-| Llama-3.2-1B looped | P6 C7 K1×3 | 1000 | 1131.0M (−8%) | 15.18 (×1.15) | 30 |
+- **RTX 2070 SUPER** (8 GB, local PC): Qwen2.5-0.5B, Llama-3.2-1B.
+- **Colab T4** (16 GB, free tier): Qwen2.5-1.5B.
+- **Kaggle T4** (16 GB, free tier): Qwen2.5-3B, peak training memory 8.17 GB thanks to the shared teacher and
+  chunked loss (see [Training](#training-uptraining)).
+
+| model | config (prelude / coda / core K×T) | steps | params | ppl | ms/token | GPU |
+|---|---|---|---|---|---|---|
+| Qwen2.5-0.5B original | 24 layers | – | 494.0M | 16.94 | 34 | RTX 2070 SUPER |
+| Qwen2.5-0.5B looped | P8 C10 K2×3 | 1000 + 4000 | 444.8M (−10%) | **17.61** (×1.04) | 41 | RTX 2070 SUPER |
+| Qwen2.5-0.5B looped | P7 C9 K2×4 | 2000 | 417.9M (−15%) | 19.58 (×1.16) | 45 | RTX 2070 SUPER |
+| Qwen2.5-0.5B looped | P5 C9 K2×5 | 1500 | 391.0M (−21%) | 22.05 (×1.30) | 47 | RTX 2070 SUPER |
+| Llama-3.2-1B original | 16 layers | – | 1235.8M | 13.23 | 24 | RTX 2070 SUPER |
+| Llama-3.2-1B looped | P6 C7 K1×3 | 1000 | 1131.0M (−8%) | 15.18 (×1.15) | 30 | RTX 2070 SUPER |
+| Qwen2.5-1.5B original | 28 layers | – | 1544M | 12.05 | 33.6 | Colab T4 |
+| Qwen2.5-1.5B looped | P4 C4 K10×2 | 1000 | 1133M (−27%) | 21.22 (×1.76) | 54.1 | Colab T4 |
+| Qwen2.5-3B original | 36 layers | – | 3085.9M | 10.44 | 51.6 | Kaggle T4 |
+| Qwen2.5-3B looped, 5 iterations | P14 C12 K2×5 | 1000 | 2511.0M (−19%) | **12.47** (×1.19) | 63.1 | Kaggle T4 |
+| Qwen2.5-3B looped, 3 iterations | same | – | 2511.0M (−19%) | 12.63 (×1.21) | 53.3 | Kaggle T4 |
+| Qwen2.5-3B looped, 1 iteration | same | – | 2511.0M (−19%) | 13.27 (×1.27) | 43.4 | Kaggle T4 |
 
 What this means, honestly:
 
@@ -75,9 +87,12 @@ What this means, honestly:
   slower per token than the original. Fewer iterations at test time are faster but worse (Qwen P8C10: 18.49 ppl
   at 1 iteration, 31.5 ms/token).
 - At these sizes the trade-off is modest: about −10% parameters for +4% perplexity is the best point measured.
-- Small models have few redundant layers. The probe finds Qwen2.5-3B much more redundant (e.g. P16 C12 K2×4,
-  −15% parameters, predicted ×1.04), but **no model larger than 1B has been trained yet**: those numbers are an
-  extrapolation of the probe's calibration.
+- Small models have few redundant layers; larger ones have more. On Qwen2.5-3B, −19% parameters cost ×1.19
+  perplexity at 5 iterations, a much better trade-off than on the 0.5B (−21% for ×1.30). Run with 1 iteration
+  it is also faster than the original on the same GPU (43.4 vs 51.6 ms/token) at ×1.27 perplexity.
+- The 1.5B run (P4C4 K10×2) cut much deeper (−27%) and lost much more (×1.76): it was not chosen with the probe.
+- The probe predicted ×1.08 for the 3B P14C12 K2×5 run before training; the measured ×1.19 shows that its
+  calibration (fitted on 0.5B and 1B runs) underestimates the loss on larger models.
 - Adaptive halting (`kl`, threshold 5e-2) gives almost the same perplexity with slightly fewer mean iterations
   (Qwen P8C10: 17.65 at 2.95 mean iterations) but does not make decoding faster on this GPU.
 - Perplexity is in-domain (trained and evaluated on Wikipedia text). Downstream benchmarks (`lm-eval`) have not
@@ -104,8 +119,7 @@ families or sizes.
 - **Compatibility check** (tiny random models, transformers 5.27): exact also for olmo2, granite, smollm3,
   starcoder2, cohere, glm, stablelm, helium, exaone4, falcon, gptj, bloom, opt and MoE models (mixtral, qwen2_moe,
   qwen3_moe, olmoe, deepseek_v3, gpt_oss).
-- **Real training and evaluation**: only Qwen2.5-0.5B and Llama-3.2-1B (table above). Probe also run on
-  Qwen2.5-3B.
+- **Real training and evaluation**: Qwen2.5-0.5B, Llama-3.2-1B, Qwen2.5-1.5B and Qwen2.5-3B (table above).
 - **Unrolled export → GGUF**: Qwen P8C10 exported, converted with llama.cpp (Q8_0 and F16) and run; F16 greedy
   output matches transformers fp32.
 
@@ -237,6 +251,15 @@ the notebook and run all: training resumes from the last checkpoint (`--save-eve
 are skipped. While the repository is private the Colab secret `GITHUB_TOKEN` is needed (fine-grained token,
 read-only contents of this repository); `HF_TOKEN` only for gated models.
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/demartinogiuseppe/transformer-loopify/blob/main/notebooks/loopify_colab.ipynb)
+
+## Kaggle
+
+`notebooks/loopify_kaggle.ipynb` is one cell that clones the repository (Kaggle secret `GITHUB_TOKEN`, passed to
+git through the environment so it never appears in logs) and runs `notebooks/kaggle_train.py`: training and
+evaluation as a background "Save & Run All" job on a free T4, everything written to `/kaggle/working/<run>/`.
+Training stops on its own before Kaggle's 12-hour limit and the job always ends normally, so the output is kept;
+to continue an interrupted run, add the previous version's output as input and run again (`ckpt.pt` is found and
+resumed). Defaults are the Qwen2.5-3B run in the table (about 36 s/step, 10 hours including evaluation).
 
 ## License
 
