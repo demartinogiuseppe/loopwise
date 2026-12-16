@@ -3,7 +3,9 @@
 All notable changes to loopwise. Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor
 version can contain breaking changes.
 
-## Unreleased
+## 0.1.2
+
+Documentation only, no code changes.
 
 - Logo (`assets/`), shown at the top of the README, and a social preview image for the repository.
 

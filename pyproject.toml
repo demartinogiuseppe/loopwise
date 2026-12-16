@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "loopwise"
-version = "0.1.1"
+version = "0.1.2"
 description = "Turn open Hugging Face decoder-only LLMs into looped (recurrent-depth) transformers, and estimate the quality cost before you train"
 readme = "README.md"
 license = "Apache-2.0"
