@@ -1,4 +1,9 @@
-# loopwise
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/logo-wordmark-dark.svg">
+    <img alt="loopwise" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/logo-wordmark-light.svg" height="96">
+  </picture>
+</h1>
 
 [![PyPI](https://img.shields.io/pypi/v/loopwise)](https://pypi.org/project/loopwise/)
 [![Python](https://img.shields.io/pypi/pyversions/loopwise)](https://pypi.org/project/loopwise/)
