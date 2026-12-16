@@ -8,7 +8,7 @@ authors:
 repository-code: "https://github.com/demartinogiuseppe/loopwise"
 url: "https://pypi.org/project/loopwise/"
 license: Apache-2.0
-version: "0.1.2"
+version: "0.1.3"
 keywords:
   - looped transformers
   - recurrent depth
