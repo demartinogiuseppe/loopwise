@@ -3,7 +3,9 @@
 All notable changes to loopwise. Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor
 version can contain breaking changes.
 
-## Unreleased
+## 0.1.3
+
+Documentation only, no code changes.
 
 - README: architecture and probe diagrams (`assets/`), English and Italian, light and dark.
 
