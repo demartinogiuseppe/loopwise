@@ -15,6 +15,13 @@
 A generic, PEFT-style adapter that turns a 🤗 transformers decoder-only LLM into a **looped transformer**
 (recurrent depth with shared weights): *prelude* → *recurrent core* × T → *coda*.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/architecture-en-dark.svg">
+    <img alt="Diagram: text goes through the prelude (first layers), a shared core repeated T times with LoRA per iteration, and the coda (last layers)" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/architecture-en-light.svg" width="820">
+  </picture>
+</p>
+
 It also ships a **probe** that estimates in a few minutes, without training, whether looping a given model is worth
 it and which layers to loop, and an **unrolled export** that turns a trained looped model back into a plain
 Hugging Face checkpoint (usable with llama.cpp / GGUF).
@@ -239,6 +246,13 @@ accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --cod
 ```
 
 ## Is looping worth it? (probe before training)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-en-dark.svg">
+    <img alt="Diagram: the probe measures redundancy and tolerance, ranks prelude/core/coda splits, tests the best loops untrained and predicts the perplexity after training (about ±10%, fit on 8 real runs), then gives a verdict" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-en-light.svg" width="820">
+  </picture>
+</p>
 
 `scripts/probe.py` measures, with frozen weights, layer redundancy (angular distance, update norms, update
 similarity, weight dispersion) and tolerance (NLL increase when a layer is skipped or repeated), ranks all

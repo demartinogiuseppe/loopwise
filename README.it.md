@@ -15,6 +15,13 @@
 Adattatore generico, in stile PEFT, che trasforma un LLM decoder-only di 🤗 transformers in un
 **looped transformer** (profondità ricorrente con pesi condivisi): *prelude* → *core ricorrente* × T → *coda*.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/architecture-it-dark.svg">
+    <img alt="Schema: il testo passa per il prelude (strati iniziali), un core condiviso ripetuto T volte con LoRA per iterazione e la coda (strati finali)" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/architecture-it-light.svg" width="820">
+  </picture>
+</p>
+
 Include anche un **probe** che stima in pochi minuti, senza training, se mettere in loop un modello conviene e quali
 strati usare, e un **export srotolato** che riporta il modello addestrato a un checkpoint Hugging Face standard
 (convertibile in GGUF per llama.cpp).
@@ -170,6 +177,13 @@ accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --cod
 ```
 
 ## Conviene fare il loop? (probe prima del training)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-it-dark.svg">
+    <img alt="Schema: il probe misura ridondanza e tolleranza, classifica le divisioni prelude/core/coda, prova i loop migliori senza training e prevede la perplexity dopo il training (±10% circa, fit su 8 training reali), poi dà un verdetto" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-it-light.svg" width="820">
+  </picture>
+</p>
 
 `scripts/probe.py` stima in pochi minuti, **senza training e a pesi congelati**, se mettere in loop un modello vale la
 pena e quali layer conviene usare:
