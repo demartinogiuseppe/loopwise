@@ -181,7 +181,7 @@ accelerate launch scripts/uptrain.py --model Qwen/Qwen2.5-0.5B --prelude 8 --cod
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-it-dark.svg">
-    <img alt="Schema: il probe misura ridondanza e tolleranza, classifica le divisioni prelude/core/coda, prova i loop migliori senza training e prevede la perplexity dopo il training (±10% circa, fit su 8 training reali), poi dà un verdetto" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-it-light.svg" width="820">
+    <img alt="Schema: il probe misura ridondanza e tolleranza, classifica le divisioni prelude/core/coda, prova i loop migliori senza training e prevede la perplexity dopo il training (±18% circa, fit su 11 training reali), poi dà un verdetto" src="https://raw.githubusercontent.com/demartinogiuseppe/loopwise/main/assets/probe-it-light.svg" width="820">
   </picture>
 </p>
 
@@ -199,7 +199,7 @@ pena e quali layer conviene usare:
 - **verdetto** `worth it / worth trying / not worth it` (conviene / da provare / non conviene; il report del probe è in inglese): il gap di perplexity senza training viene trasformato in un gap
   previsto dopo il training con un fit lineare (in ln ppl) sui punti di `loopwise/probe_calibration.json` (training
   reali), che usa anche la frazione di parametri tolti: la capacità tolta l'uptraining non la restituisce tutta. Il
-  report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±10%). Aggiungi un
+  report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±18%; se il gap senza training è molto sopra tutti i punti di calibrazione la stima è segnata come estrapolazione). Aggiungi un
   punto dopo ogni run (con `param_saving` da `probe.json`) per renderlo più affidabile. Previsioni e misure di ogni
   run, errori compresi, con il test del rumore da seed e due posizioni del loop sbagliate apposta, sono in
   [`results/predicted_vs_measured.md`](https://github.com/demartinogiuseppe/loopwise/blob/main/results/predicted_vs_measured.md). È una stima: scarta bene i cattivi candidati, non

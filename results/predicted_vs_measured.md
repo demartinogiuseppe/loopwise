@@ -21,7 +21,7 @@ at the time. The range is the leave-one-out error of that fit (shown in probe re
 | Qwen2.5-0.5B | P15 C3 K2×3 | 12% | ×1.21 | ×1.10–×1.32 | ×1.32 | yes (edge) | deliberately bad placement, [below](#deliberately-bad-placements) |
 | Qwen2.5-0.5B | P1 C17 K2×3 | 12% | ×1.73 | ×1.58–×1.89 | ×1.24 | **no** | deliberately bad placement; untrained gap far above the calibration range |
 
-The last two rows are not yet calibration points; see [Open question](#open-question).
+The last two rows were added to the calibration afterwards; see [Effect on the calibration](#effect-on-the-calibration).
 
 ## Seed noise
 
@@ -59,13 +59,13 @@ then the two bad ones were trained with the same recipe and seed as the good one
 - **Good vs bad: right.** Both bad placements came out worse than the one the probe recommends.
 - **Order between the two bad ones: wrong.** The probe put P15 C3 ahead of P1 C17; training gave the opposite.
 - **P1 C17 is a miss.** Its untrained gap (7.5 in ln ppl) is far above the largest calibration point (4.9), so
-  the ×1.73 was an extrapolation; the probe report does not warn about this yet. Training recovers a broken early
+  the ×1.73 was an extrapolation; the probe report now marks such estimates as extrapolated. Training recovers a broken early
   loop much better than the linear fit assumes.
 - **P15 C3** lands at the upper edge of its range.
 
-## Open question
+## Effect on the calibration
 
-The calibration file's rule is to add a point after every run. Adding these two would raise the leave-one-out error
-from ±0.09 to about ±0.16 in ln ppl (roughly ±10% → ±18% on the ratio), mainly because the untrained gap is not
-monotonic here (P1 C17: gap 7.5 → ×1.24; P15 C3: gap 2.5 → ×1.32). They are recorded here and not yet in
-`loopwise/probe_calibration.json`.
+Both runs are now points in `loopwise/probe_calibration.json` (11 points). The leave-one-out error went from ±0.09
+to ±0.16 in ln ppl (roughly ±10% → ±18% on the ratio), mainly because the untrained gap is not monotonic here
+(P1 C17: gap 7.5 → ×1.24; P15 C3: gap 2.5 → ×1.32). The wider range is the honest one: it is what the probe's
+error looks like once it is tested on placements it would not have picked.
