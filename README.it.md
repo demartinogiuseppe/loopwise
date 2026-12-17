@@ -200,7 +200,9 @@ pena e quali layer conviene usare:
   previsto dopo il training con un fit lineare (in ln ppl) sui punti di `loopwise/probe_calibration.json` (training
   reali), che usa anche la frazione di parametri tolti: la capacità tolta l'uptraining non la restituisce tutta. Il
   report mostra accanto alla stima un intervallo indicativo (errore leave-one-out, oggi circa ±10%). Aggiungi un
-  punto dopo ogni run (con `param_saving` da `probe.json`) per renderlo più affidabile. È una stima: scarta bene i cattivi candidati, non
+  punto dopo ogni run (con `param_saving` da `probe.json`) per renderlo più affidabile. Previsioni e misure di ogni
+  run, errori compresi, con il test del rumore da seed e due posizioni del loop sbagliate apposta, sono in
+  [`results/predicted_vs_measured.md`](https://github.com/demartinogiuseppe/loopwise/blob/main/results/predicted_vs_measured.md). È una stima: scarta bene i cattivi candidati, non
   garantisce i buoni.
 
 ```bash

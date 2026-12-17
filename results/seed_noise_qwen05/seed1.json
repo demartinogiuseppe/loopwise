@@ -1,0 +1,39 @@
+{
+  "args": {
+    "model": "Qwen/Qwen2.5-0.5B",
+    "checkpoint": "runs/seed_noise/s1",
+    "variants": "looped",
+    "prelude": 8,
+    "coda": 10,
+    "core_layers": 2,
+    "core_init": "average",
+    "iters": "3",
+    "halting": null,
+    "halting_threshold": 0.01,
+    "seq_len": 512,
+    "max_eval_tokens": 100000,
+    "gen_tokens": 128,
+    "lm_eval": "",
+    "lm_eval_limit": null,
+    "dtype": "bfloat16",
+    "out": "runs/seed_noise/s1/eval",
+    "smoke": false
+  },
+  "device": "cuda",
+  "variants": {
+    "looped": {
+      "params": 444787968,
+      "by_iters": {
+        "3": {
+          "ppl": 18.568467461152228,
+          "ms_per_token": 40.82160156247028,
+          "peak_mem_gb": 0.8497791290283203,
+          "iters_hist": {
+            "3": 1.0
+          },
+          "mean_iters": 3.0
+        }
+      }
+    }
+  }
+}
