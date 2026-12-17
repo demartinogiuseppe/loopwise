@@ -342,10 +342,12 @@ EXTRAPOLATION_MARGIN = 0.5  # in untrained dlogppl units
 def verdict(best: dict[str, Any], fit: tuple[float, ...] | None, cfg: ProbeConfig,
             x_range: tuple[float, float] | None = None, error: float | None = None) -> dict[str, Any]:
     """``x_range``: span of the calibration points. Far outside it the fit is an extrapolation:
-    below it the candidate is *promising* but no number is promised, above it it is still a bad sign.
+    below it the candidate is *promising* but no number is promised; above it the number is still given
+    (a bad sign) but flagged ``extrapolated``: Qwen2.5-0.5B P1C17, untrained gap 7.5 vs calibration max 4.9,
+    was predicted ×1.73 and measured ×1.24.
     ``error``: leave-one-out error of the fit (ln units), turned into an indicative range."""
     x = best["untrained_dlogppl"]
-    none = {"predicted_trained_ppl_ratio": None, "predicted_range": None, "fit": fit}
+    none = {"predicted_trained_ppl_ratio": None, "predicted_range": None, "fit": fit, "extrapolated": False}
     if fit is None:
         return {**none, "label": "undetermined (no calibration)"}
     if x_range is not None and x < x_range[0] - EXTRAPOLATION_MARGIN:
@@ -355,7 +357,9 @@ def verdict(best: dict[str, Any], fit: tuple[float, ...] | None, cfg: ProbeConfi
     rng = (math.exp(max(y - error, 0.0)), math.exp(y + error)) if error else None
     label = ("worth it" if pred <= cfg.good_ratio else
              "worth trying" if pred <= cfg.maybe_ratio else "not worth it")
-    return {"label": label, "predicted_trained_ppl_ratio": pred, "predicted_range": rng, "fit": fit}
+    extrapolated = x_range is not None and x > x_range[1] + EXTRAPOLATION_MARGIN
+    return {"label": label, "predicted_trained_ppl_ratio": pred, "predicted_range": rng, "fit": fit,
+            "extrapolated": extrapolated}
 
 
 # ---------------------------------------------------------------------------- driver
@@ -430,6 +434,7 @@ def probe(model: nn.Module, ids: torch.Tensor, cfg: ProbeConfig | None = None, s
         c["predicted_trained_ppl_ratio"] = v["predicted_trained_ppl_ratio"]
         c["predicted_range"] = v["predicted_range"]
         c["verdict"] = v["label"]
+        c["extrapolated"] = v["extrapolated"]
     # best = most parameters saved among the best verdict class, ties broken by untrained gap
     order = {"worth it": 0, "promising (below calibration)": 1, "worth trying": 2,
              "undetermined (no calibration)": 3, "not worth it": 4}
@@ -475,6 +480,10 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
             out += [f"Indicative range ×{rg[0]:.2f}–×{rg[1]:.2f} (leave-one-out error of the calibration, "
                     f"{res.get('calibration_points', '?')} real training runs)."]
         out += [""]
+        if b.get("extrapolated"):
+            hi = res["calibration_range"][1]
+            out += [f"The untrained gap (Δln ppl {b['untrained_dlogppl']:.2f}) is well above the calibration points "
+                    f"(up to {hi:.2f}): the estimate is an extrapolation and can be far off in either direction.", ""]
         if b["verdict"].startswith("promising"):
             lo = res["calibration_range"][0]
             out += [f"The untrained gap (Δln ppl {b['untrained_dlogppl']:.2f}) is well below the calibration points "
@@ -491,7 +500,8 @@ def report_markdown(res: dict[str, Any], model_name: str = "") -> str:
         out.append(f"| {c['prelude']} | {c['coda']} | {c['core_layers']}×{c['iters']} | {100 * c['param_saving']:.0f}% "
                    f"| {c['untrained_ppl']:.1f} | {c['proxy_dnll']:.2f} | {c['mean_dispersion']:.2f} "
                    f"| {c['functional_similarity']:.2f} | {c['measured_time_ratio']:.2f} "
-                   f"| {'%.2f' % pr if pr else '-'} | {c['verdict']} |")
+                   f"| {'%.2f' % pr if pr else '-'}{' (extrapolated)' if c.get('extrapolated') else ''} "
+                   f"| {c['verdict']} |")
     out += ["", "## Layer", "", "| layer | angular dist. in→out | relative update | ΔNLL skip | ΔNLL repeat "
             "| update cos with next |", "|---|---|---|---|---|---|"]
     for i in range(res["num_layers"]):
