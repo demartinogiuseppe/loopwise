@@ -31,8 +31,8 @@ una T4 gratuita di Kaggle toglie il 19% dei parametri a ×1,19 di perplexity su 
 simile (−21%) su Qwen2.5-0.5B; con 1 iterazione è anche più veloce dell'originale sulla stessa GPU (43,4 contro
 51,6 ms/token, a ×1,27 di perplexity). loopwise non propone un metodo nuovo (vedi [Prior art](#prior-art)): offre un
 solo adattatore che funziona su molte famiglie Hugging Face senza riscriverne il codice, e un probe che stima la
-perdita dopo il training prima di spendere ore di GPU. Sono singoli run, con una sola ricetta di training e un solo
-modello da 3B: dettagli nel [README in inglese](README.md#results).
+perdita dopo il training prima di spendere ore di GPU. Sono singoli run, con una sola ricetta di training e due
+modelli da 3B: dettagli nel [README in inglese](README.md#results).
 
 ```python
 import torch
@@ -56,7 +56,7 @@ model.save_pretrained("qwen-loop", adapter_only=True)
 
 Un loop non addestrato è molto peggiore del modello originale: va **uptrained** (distillato dall'originale, vedi
 [Training](#training-uptraining)) o caricato da un adattatore addestrato. Stato: alpha, codice di ricerca,
-addestrato e valutato solo su Qwen2.5-0.5B, 1.5B, 3B e Llama-3.2-1B.
+addestrato e valutato solo su Qwen2.5-0.5B, 1.5B, 3B, Llama-3.2-1B e Ministral 3 3B.
 
 ## Installazione
 
@@ -265,13 +265,15 @@ python scripts/unroll.py --model Qwen/Qwen2.5-0.5B --checkpoint runs/qwen-loop-p
 
 I risultati misurati, lo stato di verifica e i limiti sono nel [README in inglese](README.md#results), che è la
 versione di riferimento, con la GPU usata per ciascun modello: Qwen2.5-0.5B e Llama-3.2-1B su una RTX 2070 SUPER
-da 8 GB, Qwen2.5-1.5B sulla T4 gratuita di Colab, Qwen2.5-3B sulla T4 gratuita di Kaggle. In breve: sui modelli
+da 8 GB, Qwen2.5-1.5B sulla T4 gratuita di Colab, Qwen2.5-3B e Ministral 3 3B sulla T4 gratuita di Kaggle. In breve: sui modelli
 piccoli il loop risparmia l'8–21% dei parametri con un aumento di perplexity del 4–30%; sul 3B risparmia il 19% con
 +19% di perplexity (12,47 contro 10,44 a 5 iterazioni) e, con una sola iterazione, è anche più veloce
 dell'originale (×1,27 di perplexity). Il run sull'1.5B (P4C4 K10×2, non scelto con il probe) ha tagliato di più
 (−27% dei parametri) e perso molto di più (×1,76). Il probe aveva previsto ×1,08 per il 3B: il fit sul solo gap senza training sottostimava la perdita quando si toglie
 molta parte dei parametri. Ora il fit usa anche la frazione di parametri tolti e, senza il punto del 3B, per il 3B
-prevede ×1,19.
+prevede ×1,19. Su Ministral 3 3B (famiglia Mistral, fuori dalla calibrazione) il probe aveva previsto ×1,30
+(intervallo ×1,19–×1,43) prima del training: misurato ×1,20 togliendo il 19% dei parametri, dentro l'intervallo ma
+sul bordo basso. È un solo run: un primo controllo, non la prova che il probe regga su ogni famiglia.
 
 Test: `pytest` (234 test, CPU, modelli tiny random di 11 famiglie).
 

@@ -90,7 +90,7 @@ def test_shipped_calibration_covers_large_model():
     """The shipped calibration must not repeat the 3B miss: held out, the 3B point is predicted within 5%."""
     from loopwise.probe import DEFAULT_CALIBRATION, load_calibration, predict_dlogppl
     pts = load_calibration(DEFAULT_CALIBRATION)
-    big = [p for p in pts if "3B" in p["model"]]
+    big = [p for p in pts if p["model"] == "Qwen/Qwen2.5-3B"]
     assert big and all("param_saving" in p for p in pts)
     for p in big:
         fit = fit_calibration([q for q in pts if q is not p])

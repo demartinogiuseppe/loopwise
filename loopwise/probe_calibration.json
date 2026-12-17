@@ -104,6 +104,19 @@
       "trained_dlogppl": 0.566,
       "param_saving": 0.3032,
       "source": "probe RTX 2070 SUPER fp16 2026-12-15 (--extra 4:4:10:2, main 96f6390, report on the PC only; predicted x1.60 with the untrained-gap-only fit); trained 2026-12-13 on Colab T4 (iters 2)"
+    },
+    {
+      "model": "mistralai/Ministral-3-3B-Base-2512",
+      "config": "P8 C10 average K2x4",
+      "recipe": "KD + hidden-kd trajectory 1000 steps, LoRA r64 svd, batch 2 x accum 16, --loss-chunk 256 (notebooks/kaggle_train.py defaults, --max-iters 4)",
+      "untrained_ppl": 65.6,
+      "orig_ppl_probe": 9.41,
+      "trained_ppl": 12.34,
+      "orig_ppl": 10.27,
+      "untrained_dlogppl": 1.942,
+      "trained_dlogppl": 0.184,
+      "param_saving": 0.2037,
+      "source": "probe RTX 2070 SUPER fp16 2026-12-16 (results/probe_ministral3b_aggr, predicted x1.30 [x1.19-x1.43] before this point was added); trained 2026-12-17 on Kaggle T4: results/ministral3b_p8c10_kaggle (iters 4)"
     }
   ]
 }
