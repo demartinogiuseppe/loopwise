@@ -8,6 +8,10 @@ version can contain breaking changes.
 - Probe calibration: a ninth point, Ministral 3 3B (first family outside Qwen and Llama), predicted ×1.30 before
   training and measured ×1.20. Fit a = −0.144, b = 0.072, c = 1.271; leave-one-out error unchanged (±0.09).
 - Results and probe reports for Ministral 3 3B, and the Kaggle notebook used to train it.
+- `results/predicted_vs_measured.md`: the probe's prediction before each training run against the measured result,
+  misses included. Seed noise on Qwen2.5-0.5B P8C10 (four seeds, 0.1% spread on the ratio) and two deliberately
+  bad loop placements (P15C3 predicted ×1.21, measured ×1.32; P1C17 predicted ×1.73, measured ×1.24, outside its
+  range). Not yet added to the calibration.
 
 ## 0.1.3
 

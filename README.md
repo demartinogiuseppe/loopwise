@@ -191,6 +191,11 @@ three models above 1B and a single run outside Qwen and Llama, all of one recipe
 candidates, not a guarantee for other families, larger models or different training recipes. Add a point (with
 `param_saving` from `probe.json`) after every real training run.
 
+The full list, misses included, is in [`results/predicted_vs_measured.md`](https://github.com/demartinogiuseppe/loopwise/blob/main/results/predicted_vs_measured.md),
+with two checks: seed noise (four seeds of the same Qwen2.5-0.5B run: 0.1% spread on the ratio, far below the
+probe's ±10%) and two deliberately bad loop placements (both trained worse than the probe's pick, as predicted, but
+one of the two estimates missed its range).
+
 ## What has been verified
 
 - **Unit tests** (`pytest`, 234 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
