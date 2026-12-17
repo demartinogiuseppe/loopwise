@@ -31,10 +31,10 @@ removes 19% of the parameters at ×1.19 WikiText-2 perplexity, against ×1.30 fo
 Qwen2.5-0.5B; run with 1 iteration it is also faster than the original on the same GPU (43.4 vs 51.6 ms/token, at
 ×1.27 perplexity). What loopwise adds is not a new looping method (see [Prior art](#prior-art)) but one adapter that
 works across many Hugging Face families without rewriting their code, and a probe that estimates the
-post-training loss before you spend GPU hours. These are single runs with one training recipe and a single 3B
-model: see [Results](#results).
+post-training loss before you spend GPU hours. These are single runs with one training recipe and two 3B models: see
+[Results](#results).
 
-> **Status: alpha, research code.** Trained and evaluated only on Qwen2.5-0.5B, 1.5B, 3B and Llama-3.2-1B. See
+> **Status: alpha, research code.** Trained and evaluated only on Qwen2.5-0.5B, 1.5B, 3B, Llama-3.2-1B and Ministral 3 3B. See
 > [What has been verified](#what-has-been-verified) and [Limitations](#limitations) before relying on it.
 
 ```python
@@ -120,7 +120,7 @@ trained and evaluated (ms/token is only comparable within the same GPU):
 - **RTX 2070 SUPER** (8 GB, local PC): Qwen2.5-0.5B, Llama-3.2-1B.
 - **Colab T4** (16 GB, free tier): Qwen2.5-1.5B.
 - **Kaggle T4** (16 GB, free tier): Qwen2.5-3B, peak training memory 8.17 GB thanks to the shared teacher and
-  chunked loss (see [Training](#training-uptraining)).
+  chunked loss (see [Training](#training-uptraining)); Ministral 3 3B, peak training memory 9.33 GB.
 
 | model | config (prelude / coda / core K×T) | steps | params | ppl | ms/token | GPU |
 |---|---|---|---|---|---|---|
@@ -136,6 +136,9 @@ trained and evaluated (ms/token is only comparable within the same GPU):
 | Qwen2.5-3B looped, 5 iterations | P14 C12 K2×5 | 1000 | 2511.0M (−19%) | **12.47** (×1.19) | 63.1 | Kaggle T4 |
 | Qwen2.5-3B looped, 3 iterations | same | – | 2511.0M (−19%) | 12.63 (×1.21) | 53.3 | Kaggle T4 |
 | Qwen2.5-3B looped, 1 iteration | same | – | 2511.0M (−19%) | 13.27 (×1.27) | 43.4 | Kaggle T4 |
+| Ministral 3 3B original | 26 layers | – | 3429.0M | 10.27 | 42.5 | Kaggle T4 |
+| Ministral 3 3B looped, 4 iterations | P8 C10 K2×4 | 1000 | 2779.9M (−19%) | **12.34** (×1.20) | 53.8 | Kaggle T4 |
+| Ministral 3 3B looped, 1 iteration | same | – | 2779.9M (−19%) | 13.11 (×1.28) | 37.3 | Kaggle T4 |
 
 What this means, honestly:
 
@@ -150,6 +153,9 @@ What this means, honestly:
 - The probe predicted ×1.08 for the 3B P14C12 K2×5 run before training; the measured ×1.19 showed that a fit on the
   untrained gap alone underestimates the loss when a large share of the parameters is removed. The calibration now
   also uses the fraction of parameters removed (see below); fitted without the 3B point it predicts ×1.19 for it.
+- Ministral 3 3B (Mistral family, Tekken tokenizer: not in the calibration until then) was a check of the probe on a
+  new family: predicted ×1.30 (range ×1.19–×1.43) before training, measured ×1.20, inside the range at its low edge.
+  One run, so a first check rather than proof that the probe holds across families.
 - Adaptive halting (`kl`, threshold 5e-2) gives almost the same perplexity with slightly fewer mean iterations
   (Qwen P8C10: 17.65 at 2.95 mean iterations) but does not make decoding faster on this GPU.
 - Perplexity is in-domain (trained and evaluated on Wikipedia text). Downstream benchmarks (`lm-eval`) have not
@@ -162,25 +168,26 @@ its numbers are in the table above and in the probe calibration file.
 ### Probe calibration
 
 The probe predicts the post-training perplexity ratio with a linear fit, in ln ppl, over real training runs
-([`loopwise/probe_calibration.json`](https://github.com/demartinogiuseppe/loopwise/blob/main/loopwise/probe_calibration.json), 8 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
-1 Qwen2.5-1.5B, 1 Qwen2.5-3B):
+([`loopwise/probe_calibration.json`](https://github.com/demartinogiuseppe/loopwise/blob/main/loopwise/probe_calibration.json), 9 points: 5 Qwen2.5-0.5B, 1 Llama-3.2-1B,
+1 Qwen2.5-1.5B, 1 Qwen2.5-3B, 1 Ministral 3 3B):
 
 `ln(ppl_trained / ppl_orig) ≈ a + b · ln(ppl_untrained / ppl_orig) + c · fraction of parameters removed`
 
-Currently a = −0.133, b = 0.069, c = 1.291. The untrained gap says how broken the loop is before training; the
+Currently a = −0.144, b = 0.072, c = 1.271. The untrained gap says how broken the loop is before training; the
 second term is the capacity that uptraining does not give back. With the untrained gap only (the previous fit) the
 3B run was predicted at ×1.08 and measured at ×1.19: its loop worked well untrained (small gap) but removed 20% of
 the parameters.
 
-Each point predicted by a fit on the other seven (leave-one-out), new fit vs untrained-gap-only fit, as
-predicted/measured ratio: Qwen 3B 0.99 vs 0.91, Qwen 1.5B 0.94 vs 0.91, Llama 1B 0.88 vs 1.03, the five Qwen 0.5B
-points 0.91–1.19 vs 0.86–1.25. Overall leave-one-out error ±0.09 in ln ppl (about ±10% on the ratio) vs ±0.11; the
+Each point predicted by a fit on the other eight (leave-one-out), new fit vs untrained-gap-only fit, as
+predicted/measured ratio: Ministral 3B 1.08 vs 1.08, Qwen 3B 0.97 vs 0.89, Qwen 1.5B 0.93 vs 0.90, Llama 1B 0.87 vs
+1.01, the five Qwen 0.5B points 0.90–1.17 vs 0.85–1.24. Overall leave-one-out error ±0.09 in ln ppl (about ±10% on the ratio) vs ±0.11; the
 probe report shows this range next to each prediction. Better on the two larger models, worse on Llama.
 
 Predictions made *before* each run vs measured, with the fit available at the time: Llama P6C7 ×1.13 vs ×1.147,
-Qwen P5C9 ×1.286 vs ×1.30, Qwen P7C9 ×1.155 vs ×1.156, Qwen 3B P14C12 ×1.08 vs ×1.19 (the 1.5B run was not chosen
-with the probe; probed afterwards, the old fit gave ×1.60 for a measured ×1.76). With 8 points, 3 coefficients and
-two models above 1B, all of one recipe family, this is still provisional: good for ranking and rejecting
+Qwen P5C9 ×1.286 vs ×1.30, Qwen P7C9 ×1.155 vs ×1.156, Qwen 3B P14C12 ×1.08 vs ×1.19, Ministral 3B P8C10 ×1.30 vs
+×1.20 (the 1.5B run was not chosen
+with the probe; probed afterwards, the old fit gave ×1.60 for a measured ×1.76). With 9 points, 3 coefficients,
+three models above 1B and a single run outside Qwen and Llama, all of one recipe family, this is still provisional: good for ranking and rejecting
 candidates, not a guarantee for other families, larger models or different training recipes. Add a point (with
 `param_saving` from `probe.json`) after every real training run.
 
@@ -194,7 +201,8 @@ candidates, not a guarantee for other families, larger models or different train
 - **Compatibility check** (tiny random models, transformers 5.27): exact also for olmo2, granite, smollm3,
   starcoder2, cohere, glm, stablelm, helium, exaone4, falcon, gptj, bloom, opt and MoE models (mixtral, qwen2_moe,
   qwen3_moe, olmoe, deepseek_v3, gpt_oss).
-- **Real training and evaluation**: Qwen2.5-0.5B, Llama-3.2-1B, Qwen2.5-1.5B and Qwen2.5-3B (table above).
+- **Real training and evaluation**: Qwen2.5-0.5B, Llama-3.2-1B, Qwen2.5-1.5B, Qwen2.5-3B and Ministral 3 3B (table
+  above; for Ministral only the text part of the checkpoint, `results/ministral3b_p8c10_kaggle`).
 - **Unrolled export → GGUF**: Qwen P8C10 exported, converted with llama.cpp (Q8_0 and F16) and run; F16 greedy
   output matches transformers fp32.
 
