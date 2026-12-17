@@ -23,3 +23,14 @@ keywords:
   - parameter sharing
   - llm
   - transformers
+references:
+  - type: report
+    title: "loopwise: predicting before training whether looping a pretrained LLM pays off"
+    authors:
+      - family-names: "De Martino"
+        given-names: "Giuseppe"
+    doi: "10.5281/zenodo.25338130"
+    year: 2026
+    publisher:
+      name: "Zenodo"
+    url: "https://doi.org/10.5281/zenodo.25338130"

@@ -374,6 +374,8 @@ Segnalazioni di bug, risultati su nuovi modelli e pull request sono benvenuti: v
 (in inglese). Le modifiche tra le versioni sono in [CHANGELOG.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CHANGELOG.md). Per citare loopwise usa
 [CITATION.cff](https://github.com/demartinogiuseppe/loopwise/blob/main/CITATION.cff) (pulsante "Cite this repository" su GitHub). Ogni release è archiviata su Zenodo: il DOI
 [10.5281/zenodo.25337597](https://doi.org/10.5281/zenodo.25337597) punta sempre all'ultima versione.
+Anche il report tecnico sul probe e la sua calibrazione, *loopwise: predicting before training whether looping a pretrained LLM pays off* (in inglese), è su Zenodo:
+[doi:10.5281/zenodo.25338130](https://doi.org/10.5281/zenodo.25338130) (PDF, CC BY 4.0).
 
 ## Licenza
 

@@ -6,6 +6,7 @@ version can contain breaking changes.
 ## Unreleased
 
 - Zenodo DOI (10.5281/zenodo.25337597, all versions): badge in the README, `doi` in `CITATION.cff`.
+- Technical report on Zenodo (10.5281/zenodo.25338130): linked from the README, listed under `references` in `CITATION.cff`.
 
 ## 0.1.4
 
