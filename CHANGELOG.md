@@ -3,6 +3,10 @@
 All notable changes to loopwise. Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor
 version can contain breaking changes.
 
+## Unreleased
+
+- Zenodo DOI (10.5281/zenodo.25337597, all versions): badge in the README, `doi` in `CITATION.cff`.
+
 ## 0.1.4
 
 Probe calibration and reports; the loop adapter itself is unchanged.
