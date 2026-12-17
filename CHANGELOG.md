@@ -3,7 +3,9 @@
 All notable changes to loopwise. Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor
 version can contain breaking changes.
 
-## Unreleased
+## 0.1.4
+
+Probe calibration and reports; the loop adapter itself is unchanged.
 
 - Probe calibration: a ninth point, Ministral 3 3B (first family outside Qwen and Llama), predicted ×1.30 before
   training and measured ×1.20. Fit a = −0.144, b = 0.072, c = 1.271; leave-one-out error unchanged (±0.09).
