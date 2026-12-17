@@ -277,7 +277,7 @@ prevede ×1,19. Su Ministral 3 3B (famiglia Mistral, fuori dalla calibrazione) i
 (intervallo ×1,19–×1,43) prima del training: misurato ×1,20 togliendo il 19% dei parametri, dentro l'intervallo ma
 sul bordo basso. È un solo run: un primo controllo, non la prova che il probe regga su ogni famiglia.
 
-Test: `pytest` (234 test, CPU, modelli tiny random di 11 famiglie).
+Test: `pytest` (235 test, CPU, modelli tiny random di 11 famiglie).
 
 ## Limiti noti
 

@@ -7,8 +7,15 @@ authors:
     given-names: "Giuseppe"
 repository-code: "https://github.com/demartinogiuseppe/loopwise"
 url: "https://pypi.org/project/loopwise/"
+abstract: >-
+  loopwise turns open Hugging Face decoder LLMs into looped transformers: a block of
+  middle layers is replaced by one shared block applied several times, with small
+  per-iteration LoRA adapters, which removes parameters at a measured perplexity cost.
+  It works across many Hugging Face model families without rewriting their code, and
+  includes a probe that predicts, before any training, how much perplexity a given loop
+  placement will cost, calibrated on measured runs.
 license: Apache-2.0
-version: "0.1.3"
+version: "0.1.4"
 keywords:
   - looped transformers
   - recurrent depth

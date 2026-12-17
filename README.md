@@ -201,7 +201,7 @@ one of the two estimates missed its range).
 
 ## What has been verified
 
-- **Unit tests** (`pytest`, 234 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
+- **Unit tests** (`pytest`, 235 tests, CPU) on tiny random models of 11 families: llama, qwen2, qwen3, mistral,
   gemma, gemma2, gemma3_text, phi, phi3, gpt2, gpt_neox. They cover exact equivalence at 1 iteration, exact
   per-iteration KV cache vs full recompute, `generate()`, sliding window, more iterations at test time, LoRA (SVD
   reconstruction, gradients per iteration, Conv1D, `peft` on top), halting, save/load, distillation, resume,
