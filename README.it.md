@@ -9,6 +9,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/loopwise)](https://pypi.org/project/loopwise/)
 [![Tests](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337597.svg)](https://doi.org/10.5281/zenodo.25337597)
 
 *Versione italiana. La versione di riferimento è il [README in inglese](README.md).*
 
@@ -371,7 +372,8 @@ dall'Hub: controlla quale modello è prima di caricare un adattatore di provenie
 
 Segnalazioni di bug, risultati su nuovi modelli e pull request sono benvenuti: vedi [CONTRIBUTING.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CONTRIBUTING.md)
 (in inglese). Le modifiche tra le versioni sono in [CHANGELOG.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CHANGELOG.md). Per citare loopwise usa
-[CITATION.cff](https://github.com/demartinogiuseppe/loopwise/blob/main/CITATION.cff) (pulsante "Cite this repository" su GitHub).
+[CITATION.cff](https://github.com/demartinogiuseppe/loopwise/blob/main/CITATION.cff) (pulsante "Cite this repository" su GitHub). Ogni release è archiviata su Zenodo: il DOI
+[10.5281/zenodo.25337597](https://doi.org/10.5281/zenodo.25337597) punta sempre all'ultima versione.
 
 ## Licenza
 

@@ -5,6 +5,7 @@ type: software
 authors:
   - family-names: "De Martino"
     given-names: "Giuseppe"
+doi: "10.5281/zenodo.25337597"
 repository-code: "https://github.com/demartinogiuseppe/loopwise"
 url: "https://pypi.org/project/loopwise/"
 abstract: >-

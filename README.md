@@ -9,6 +9,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/loopwise)](https://pypi.org/project/loopwise/)
 [![Tests](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/demartinogiuseppe/loopwise/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](https://github.com/demartinogiuseppe/loopwise/blob/main/LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337597.svg)](https://doi.org/10.5281/zenodo.25337597)
 
 *[Versione italiana](https://github.com/demartinogiuseppe/loopwise/blob/main/README.it.md)*
 
@@ -421,7 +422,8 @@ an unknown source, and never pass `trust_remote_code=True` for one. To report a 
 
 Bug reports, results on new models and pull requests are welcome: see [CONTRIBUTING.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CONTRIBUTING.md). Changes
 between versions are in [CHANGELOG.md](https://github.com/demartinogiuseppe/loopwise/blob/main/CHANGELOG.md). To cite loopwise, use [CITATION.cff](https://github.com/demartinogiuseppe/loopwise/blob/main/CITATION.cff) (GitHub's
-"Cite this repository" button).
+"Cite this repository" button). Every release is archived on Zenodo: DOI
+[10.5281/zenodo.25337597](https://doi.org/10.5281/zenodo.25337597) always points to the latest version.
 
 ## License
 
