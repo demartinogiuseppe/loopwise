@@ -40,7 +40,7 @@ jobs:
           /tmp/check/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
           /tmp/check/bin/pip install dist/*.whl
           cd /tmp && /tmp/check/bin/python -c "import loopwise; print(loopwise.__version__, loopwise.__file__)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
